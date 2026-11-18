@@ -26,6 +26,16 @@
      wrapped to a second line on anything narrower than a wall; four items,
      two of them menus, do not. The menus open on hover for a mouse and on a
      tap for a finger. */
+  /* the icons: one line each, 24-unit box, drawn in the current colour */
+  const I = {
+    home: '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>',
+    views: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.2"/></svg>',
+    review: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2.2"/></svg>',
+    help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1 .9-1 1.7v.4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>',
+    admin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg>',
+    full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>',
+    unfull: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/></svg>'
+  };
   const NAV = [
     { href: '/', label: 'Home', key: 'home' },
     { label: 'Views', key: 'views', items: [
@@ -52,13 +62,15 @@
     const nav = NAV.map(n => {
       if(n.items){
         const here = n.items.some(i => i[2] === page);
-        return '<div class="dd' + (here ? ' on' : '') + '"><a href="#" class="top" role="button" aria-haspopup="true" aria-expanded="false">' + n.label + '<i>&#9662;</i></a>' +
+        return '<div class="dd' + (here ? ' on' : '') + '"><a href="#" class="top ib" role="button" aria-haspopup="true" aria-expanded="false" title="' + n.label + '">' + I[n.key] + '<span>' + n.label + '</span><i>&#9662;</i></a>' +
           '<div class="menu">' + n.items.map(i =>
             '<a href="' + i[0] + '"' + (i[2] === page ? ' class="on"' : '') + (i[4] === 'host' ? ' data-host-only' : '') + '>' + i[1] + '<small>' + i[3] + '</small></a>').join('') +
           '</div></div>';
       }
-      return '<a href="' + n.href + '"' + (page === n.key ? ' class="on"' : '') + '>' + n.label + '</a>';
-    }).join('');
+      return '<a href="' + n.href + '" class="ib' + (page === n.key ? ' on' : '') + '" title="' + n.label + '">' + I[n.key] + '<span>' + n.label + '</span></a>';
+    }).join('') +
+    /* full screen, the same on every page; a TV asks for it by itself (kiosk.js) */
+    '<button class="ib" id="fsBtn" title="Full screen" aria-label="Full screen">' + I.full + '<span>Full screen</span></button>';
     bar.innerHTML =
       '<a href="/" class="logo-link" title="Home"><img class="logo" src="/web/logo.png" alt="Hubbell"></a>' +
       '<div class="title" id="title">ARDEN DC <b>DASHBOARD</b></div>' +
@@ -68,6 +80,9 @@
       '<div class="grow"></div>' +
       ('feed' in d ? '<div class="feed" id="feed"><span class="d"></span><span id="feedText">connecting</span></div>' : '') +
       '<div class="tools">' +
+        /* the live circle: is the board current. Green, amber or red, with
+           the reason on hover; a click goes to Settings, where the pull is */
+        '<a class="live" id="liveDot" href="/admin" title="Checking the service" aria-label="Service status"><span class="d"></span></a>' +
         '<button class="btn bulb" id="themeBtn" aria-label="Toggle light or dark mode">' + BULB + '</button>' +
         (tools.indexOf('reset') >= 0 ? '<button class="btn bartool" id="resetLayout" title="Put every module back where it started and bring docked ones back">Reset layout</button>' : '') +
         /* what a page adds for itself - layout, what the lanes show, its own
@@ -88,6 +103,21 @@
       });
     });
     document.addEventListener('click', e => { if(!e.target.closest('.bar .dd')) bar.querySelectorAll('.dd.open').forEach(o => o.classList.remove('open')); });
+    const fs = bar.querySelector('#fsBtn');
+    if(fs){
+      const inFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+      const paint = () => { fs.innerHTML = (inFs() ? I.unfull : I.full) + '<span>' + (inFs() ? 'Exit full screen' : 'Full screen') + '</span>'; fs.title = inFs() ? 'Leave full screen' : 'Full screen'; };
+      fs.onclick = () => {
+        const el = document.documentElement;
+        try{
+          if(inFs()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+          else if(el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' });
+          else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        }catch(e){}
+      };
+      document.addEventListener('fullscreenchange', paint); document.addEventListener('webkitfullscreenchange', paint);
+      paint();
+    }
     document.addEventListener('keydown', e => { if(e.key === 'Escape') bar.querySelectorAll('.dd.open').forEach(o => o.classList.remove('open')); });
   }
   document.querySelectorAll('.bar[data-page]').forEach(renderBar);
@@ -120,7 +150,34 @@
     if(sessionStorage.getItem('slh-hostview') === '1') document.body.classList.add('hostview');
     sayMode(document.body.classList.contains('cloud'), document.body.classList.contains('hostview'));
   }catch(e){}
+  /* The live circle. One of three answers: current (green), running but
+     not fresh or paused (amber), broken (red). The text says which. */
+  function liveFrom(st){
+    const stale = 30 * 60000, now = Date.now();
+    const ago = ms => !ms ? 'never' : (now - ms) < 60000 ? Math.round((now - ms) / 1000) + ' s ago' : (now - ms) < 3600000 ? Math.round((now - ms) / 60000) + ' min ago' : Math.round((now - ms) / 360000) / 10 + ' h ago';
+    const srv = st.server || {}, pu = st.puller || {};
+    if(srv.mode === 'cloud'){
+      const got = (srv.cloud || {}).receivedAt;
+      return got && (now - got) < stale ? ['ok', 'Live - updated ' + ago(got)] : ['warn', got ? 'Not updating - last update ' + ago(got) : 'Waiting for the first update from the host PC'];
+    }
+    const fresh = st.newestFile && (now - st.newestFile) < stale;
+    if(!pu.enabled) return [fresh ? 'ok' : 'warn', (fresh ? 'Reading the report folder' : 'Folder only, no new data') + ' - newest export ' + ago(st.newestFile)];
+    if(!(pu.sap && pu.sap.ok)) return ['bad', 'SAP is not open on the host PC'];
+    if(pu.stopped) return ['warn', 'Pull stopped - press START in Settings'];
+    if(pu.idle) return ['warn', 'Paused, nobody watching'];
+    if(!fresh) return [pu.lastOk === false ? 'bad' : 'warn', pu.lastOk === false ? 'Pull failing: ' + (pu.lastError || 'see the log') : 'Running, no new data yet - newest export ' + ago(st.newestFile)];
+    return ['ok', 'Live - pulling every ' + pu.intervalSec + ' s - newest export ' + ago(st.newestFile)];
+  }
+  function paintLive(st){
+    const d = document.getElementById('liveDot'); if(!d || !st) return;
+    const r = liveFrom(st);
+    d.className = 'live ' + r[0]; d.title = r[1]; d.setAttribute('aria-label', r[1]);
+  }
+  const liveDown = () => { const d = document.getElementById('liveDot'); if(d){ d.className = 'live bad'; d.title = 'Service not reachable'; } };
+  setInterval(() => fetch('/api/status', { cache: 'no-store' }).then(r => r.json()).then(paintLive).catch(liveDown), 30000);
+  try{ const es = new EventSource('/api/events'); es.addEventListener('status', ev => { try{ paintLive(JSON.parse(ev.data)); }catch(e){} }); }catch(e){}
   fetch('/api/status', { cache: 'no-store' }).then(r => r.json()).then(s => {
+    paintLive(s);
     const cloud = !!(s && s.server && s.server.mode === 'cloud');
     /* host view: what the copy hides from an ordinary viewer is shown */
     const hostView = !!(s && s.server && s.server.hostView);
@@ -131,7 +188,7 @@
       sessionStorage.setItem('slh-mode', cloud ? 'cloud' : 'host');
       sessionStorage.setItem('slh-hostview', (cloud && hostView) ? '1' : '0');
     }catch(e){}
-  }).catch(() => {});
+  }).catch(liveDown);
   const b = document.getElementById('themeBtn');
   if(b) b.onclick = toggle;
   apply();

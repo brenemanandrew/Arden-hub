@@ -7,10 +7,10 @@ volume (`/data/stage`, `/data/pack`).
 
 | Module | Upstream | Build | Mounted at | Child port |
 |---|---|---|---|---|
-| `stage/` | Staging Lane Health, shown on its pages as "Arden DC Dashboard" (`F:\Projects\Staging Lane Health`; the kit tree with the packer work is `Apps\Staging Lane Health\source\StagingLaneHealth` on Drive) | `7667e4d+packers-d 2026-11-05` (`stage/BUILD.txt`), the build the live staging-lane-health.fly.dev copy runs | `/stage/...` | 8481 |
+| `stage/` | Staging Lane Health, shown on its pages as "Arden DC Dashboard" (`F:\Projects\Staging Lane Health`; the kit tree with the packer work is `Apps\Staging Lane Health\source\StagingLaneHealth` on Drive) | `e91b177 2026-11-06` (`stage/BUILD.txt`), the build the live staging-lane-health.fly.dev copy runs, taken from its own /deploy page | `/stage/...` | 8481 |
 | `pack/` | Arden Pack (`F:\Projects\Arden Pack`) | `ac3544a` | `/pack/...` | 8482 |
 
-## What the 2026-11-05 build added (over 64c5a53)
+## What the 2026-11-05 and 11-06 builds added (over 64c5a53)
 
 - The board is called **Arden DC Dashboard** on its own pages; program and
   folder names are unchanged.
@@ -25,7 +25,14 @@ volume (`/data/stage`, `/data/pack`).
 - `/pack` and `/api/pack` on the module redirect to the old standalone Arden
   Pack site. The hub answers those paths itself first and sends them to its
   own Pack module (`server.js`), so the module file is untouched.
-- Kits: `StagingLaneHealth-7667e4d-packers-d-2026-11-05.zip` in
+- `e91b177` (2026-11-06) is the packer work committed to git on the main PC
+  plus web-only changes: icon navigation with a full-screen button and a
+  live dot in the shared bar, a new one-screen home page (three numbers,
+  pick and pack hour by hour) and small packer page fixes. The server
+  folder is byte-for-byte the Nov 5 one apart from line endings.
+- Kits: the live copy serves its own kit at `/deploy` (behind the viewer
+  password), which is where `e91b177` came from. Also
+  `StagingLaneHealth-7667e4d-packers-d-2026-11-05.zip` in
   `Apps\Staging Lane Health\builds` on Drive (the 2026-10-28 one is the
   same build without the packer work).
 

@@ -13,11 +13,17 @@
      smaller. ?stage=WxH picks another frame size; ?fit=0 on /board skips
      the frame altogether. */
   html,body{ height:100%; margin:0; overflow:hidden; background:#fff; }
-  #stage{ position:absolute; left:0; top:0; transform-origin:top left; }
+  /* the same bar as every other page sits above the frame at its own size;
+     the board's own header inside the frame is cut off, so there is one */
+  .bar{ position:relative; z-index:5; }
+  #stage{ position:absolute; left:0; top:0; transform-origin:top left; overflow:hidden; }
+  #stage iframe{ position:relative; }
   #stage iframe{ display:block; border:0; width:100%; height:100%; background:transparent; }
 </style>
+<link rel="stylesheet" href="/web/board2.css">
 </head>
-<body>
+<body style="background:#fff">
+<div class="bar" data-page="board" data-sub="Classic board"></div>
 <div id="stage"><iframe id="frame" title="Arden DC Dashboard board" allow="fullscreen; screen-wake-lock" allowfullscreen></iframe></div>
 <script>
 (function(){
@@ -43,12 +49,29 @@
   const W = m ? +m[1] : 1920, H = m ? +m[2] : 1080;
   const stage = document.getElementById('stage'), frame = document.getElementById('frame');
   stage.style.width = W + 'px'; stage.style.height = H + 'px';
-  let fw = 0, fh = 0;
+  let fw = 0, fh = 0, crop = 0;
+  const barH = () => { const b = document.querySelector('.bar'); return b ? Math.ceil(b.getBoundingClientRect().height) : 0; };
   function fit(){
     fw = innerWidth; fh = innerHeight;
-    const k = Math.min(innerWidth / W, innerHeight / H);
-    stage.style.transform = 'translate(' + Math.max(0, (innerWidth - W * k) / 2) + 'px,' + Math.max(0, (innerHeight - H * k) / 2) + 'px) scale(' + k + ')';
+    const top = barH(), avail = Math.max(100, innerHeight - top);
+    /* the board's own header is cut: the frame is taller by that much and
+       shifted up inside the stage, so the stage shows the board from under it */
+    /* the frame stays exactly the board's stage, so the board does not
+       re-centre itself; the stage shows the part under the header, scaled */
+    const vh = H - crop;
+    const k = Math.min(innerWidth / W, avail / vh);
+    frame.style.height = H + 'px'; frame.style.top = (-crop) + 'px';
+    stage.style.height = vh + 'px';
+    stage.style.transform = 'translate(' + Math.max(0, (innerWidth - W * k) / 2) + 'px,' + (top + Math.max(0, (avail - vh * k) / 2)) + 'px) scale(' + k + ')';
   }
+  function measureCrop(){
+    try{
+      const d = frame.contentDocument, el = d && d.querySelector('header');
+      const c = el ? Math.max(0, Math.round(el.getBoundingClientRect().bottom)) : 0;
+      if(c !== crop){ crop = c; fit(); }
+    }catch(e){}
+  }
+  frame.addEventListener('load', () => { measureCrop(); setTimeout(measureCrop, 600); });
   addEventListener('resize', fit); addEventListener('orientationchange', fit); fit();
   /* the board itself, told it is inside the frame so the server hands over
      the raw page; the query and the #view= hash pass straight through */
@@ -62,6 +85,7 @@
   function sync(){
     // a TV going full screen does not always say so with a resize event
     if(innerWidth !== fw || innerHeight !== fh) fit();
+    measureCrop();
     let w, d; try{ w = frame.contentWindow; d = frame.contentDocument; }catch(e){ return; }
     if(!w || !d || !d.body) return;
     const loc = w.location;
@@ -77,7 +101,7 @@
   addEventListener('hashchange', () => { try{ if(frame.contentWindow.location.hash !== location.hash) frame.contentWindow.location.hash = location.hash; }catch(e){} });
 })();
 </script>
-<!-- TVs: full screen and stay awake are asked for here, on the frame, so the whole stage scales -->
-<script src="/web/kiosk.js"></script>
+<!-- the bar, then kiosk.js through it: full screen and stay awake are asked for here, on the frame, so the whole stage scales -->
+<script src="/web/theme.js"></script>
 </body>
 </html>

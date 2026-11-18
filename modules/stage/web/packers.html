@@ -167,19 +167,34 @@
   body.tv .flow-row{ grid-template-columns:70px 1fr 140px; font-size:18px; } body.tv .flow-bar{ height:32px; } body.tv .flow-bar i{ font-size:13px; }
   @media (max-width:900px){ .two{ grid-template-columns:1fr; } .lb-row{ grid-template-columns:20px 110px 1fr 64px; } }
   @media print{ .bar, .controls{ display:none; } .two{ grid-template-columns:1fr; } }
+  /* ?panel=tiles and ?panel=stations: the page cut down to one card for a
+     box on the home page. No bar, no controls, no scrolling; the tiles sit
+     two by two with the stations under them. Scope is today. */
+  body.panel{ overflow:hidden; background:var(--surface); }
+  body.panel .bar, body.panel .controls, body.panel #cardLb, body.panel #cardHours, body.panel #cardTable, body.panel .foot, body.panel #detail, body.panel #notes, body.panel .flow-legend{ display:none !important; }
+  body.panel main.wrap{ max-width:none; padding:10px 12px; height:100vh; display:flex; flex-direction:column; gap:10px; }
+  body.panel .two{ display:block; flex:1 1 auto; min-height:0; }
+  body.panel .two .col{ height:100%; }
+  body.panel #cardBench{ height:100%; overflow:hidden; }
+  body.panel .tiles{ display:grid !important; grid-template-columns:1fr 1fr; grid-auto-flow:row; gap:10px; flex:0 0 auto; }
+  body.panel .tile .val{ font-size:40px; }
+  body.panel .tile .sub{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  body.panel-stations .tiles{ display:none !important; }
+  body.panel .flow-row{ grid-template-columns:52px 1fr 120px; }
+  body.panel .flow-bar{ height:22px; }
 </style>
 </head>
 <body>
 <div class="bar" data-page="packers" data-sub="Packer performance" data-tools="reset" data-feed></div>
 <main class="wrap" id="packMain">
   <div class="controls">
-    <div class="ctl"><div class="ctl-h">Day</div><select class="dd" id="selDay"></select></div>
+    <div class="ctl"><div class="ctl-h">Scope</div><span class="seg" id="segScope">
+      <button data-r="today">Today</button><button data-r="yesterday">Yesterday</button><button data-r="7">7 days</button><button data-r="30">30 days</button><button data-r="60">60 days</button></span></div>
     <div class="ctl"><div class="ctl-h">Shift</div><span class="seg" id="segShift"></span></div>
     <div class="ctl"><div class="ctl-h">Bench</div><select class="dd" id="selBench"></select></div>
     <div class="ctl"><div class="ctl-h">Rank by</div><span class="seg" id="segMetric">
       <button data-m="rate" class="on">Lines / hr</button><button data-m="lines">Lines</button><button data-m="prod">Productive</button><button data-m="hybrid">Rate + activity</button><button data-m="cartons">Cartons</button><button data-m="pieces">Pieces</button></span></div>
     <div class="ctl"><div class="ctl-h">Find</div><input class="dd" type="text" id="find" placeholder="packer" size="10"></div>
-    <div class="ctl"><div class="ctl-h">History</div><select class="dd" id="selRange"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option><option value="60">60 days</option></select></div>
     <div class="ctl"><div class="ctl-h">&nbsp;</div><span style="display:flex;gap:6px"><button class="btn" id="tvBtn" title="Big leaderboard for a TV">TV</button><a class="btn" id="csvBtn" href="/api/export/packers.csv" title="One row per packer per shift">CSV</a></span></div>
     <span id="count"></span>
   </div>
@@ -239,11 +254,22 @@
   ];
 
   let model = null, timer = null;
-  const state = { day: 'all', shift: 'all', bench: 'all', metric: 'rate', find: '', sort: 'rate', dir: -1, sel: null, range: 14, pickedDay: false };
+  const PANEL = new URLSearchParams(location.search).get('panel') || '';
+  if(PANEL){ document.body.classList.add('panel', 'panel-' + PANEL); }
+  const state = { scope: 'today', shift: 'all', bench: 'all', metric: 'rate', find: '', sort: 'rate', dir: -1, sel: null, picked: false };
   try{ Object.assign(state, JSON.parse(localStorage.getItem('slh-packers') || '{}')); }catch(e){}
-  state.sel = null; state.pickedDay = false;
-  const remember = () => { try{ localStorage.setItem('slh-packers', JSON.stringify({ metric: state.metric, sort: state.sort, dir: state.dir, range: state.range })); }catch(e){} };
-  $('selRange').value = String(state.range);
+  state.sel = null; state.picked = false; delete state.day; delete state.range;
+  if(['today', 'yesterday', '7', '30', '60'].indexOf(String(state.scope)) < 0) state.scope = 'today';
+  if(PANEL){ state.scope = 'today'; state.shift = 'all'; state.bench = 'all'; state.find = ''; state.picked = true; }
+  const remember = () => { try{ localStorage.setItem('slh-packers', JSON.stringify({ metric: state.metric, sort: state.sort, dir: state.dir, scope: state.scope })); }catch(e){} };
+  /* the scope: one day, or a run of days ending today. The API is asked for
+     just enough days; the shifts in view are then the ones inside it */
+  const dayKey = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); };
+  const todayKey = () => dayKey(new Date());
+  const yesterdayKey = () => dayKey(new Date(Date.now() - 86400000));
+  const scopeDays = () => state.scope === 'today' ? 2 : state.scope === 'yesterday' ? 3 : +state.scope;
+  const scopeHas = day => state.scope === 'today' ? day === todayKey() : state.scope === 'yesterday' ? day === yesterdayKey() : day > dayKey(new Date(Date.now() - (+state.scope) * 86400000));
+  const scopeLab = () => state.scope === 'today' ? 'today, ' + dayLab(todayKey()) : state.scope === 'yesterday' ? 'yesterday, ' + dayLab(yesterdayKey()) : 'last ' + state.scope + ' days';
 
   /* ---------- tooltip ---------- */
   const tip = $('tip');
@@ -260,7 +286,7 @@
   /* ---------- selection ---------- */
   function shiftsInView(){
     if(!model) return [];
-    return Object.values(model.shifts).filter(S => (state.day === 'all' || S.day === state.day) && (state.shift === 'all' || S.name === state.shift)).sort((a, b) => a.key < b.key ? -1 : 1);
+    return Object.values(model.shifts).filter(S => scopeHas(S.day) && (state.shift === 'all' || S.name === state.shift)).sort((a, b) => a.key < b.key ? -1 : 1);
   }
   function blank(){ return { lines: 0, scans: 0, pieces: 0, cartons: 0, pallets: 0, out: 0, lb: 0, vol: 0, delivLines: 0, orders: 0, traced: 0, known: 0, hours: 0, first: 0, last: 0, benches: {}, hr: {}, shifts: 0, lane: { truck: 0, parcel: 0 }, moves: 0, worth: 0, acts: [] }; }
   const DAYH = S => (S && S.dayHours > 0) ? S.dayHours : ((model && model.options && model.options.shiftHours) || 6.5);
@@ -296,9 +322,6 @@
 
   /* ---------- controls ---------- */
   function buildControls(){
-    const days = Array.from(new Set(Object.values(model.shifts).map(S => S.day))).sort();
-    $('selDay').innerHTML = '<option value="all">All days (' + days.length + ')</option>' + days.slice().reverse().map(d => '<option value="' + d + '"' + (state.day === d ? ' selected' : '') + '>' + dayLab(d) + '</option>').join('');
-    if(days.indexOf(state.day) < 0) state.day = 'all';
     const names = Array.from(new Set(Object.values(model.shifts).map(S => S.name)));
     const order = ['1st', '2nd', 'Weekend', 'Day', 'Off'];
     names.sort((a, b) => (order.indexOf(a) < 0 ? 9 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 9 : order.indexOf(b)));
@@ -309,11 +332,10 @@
     $('selBench').innerHTML = '<option value="all">All benches</option>' + benches.map(b => '<option value="' + b + '"' + (state.bench === b ? ' selected' : '') + '>' + b + ' (' + model.benches[b].lines + ')</option>').join('');
     if(benches.indexOf(state.bench) < 0) state.bench = 'all';
   }
-  $('selDay').onchange = () => { state.day = $('selDay').value; state.pickedDay = true; state.sel = null; render(); };
+  $('segScope').querySelectorAll('button').forEach(b => { b.onclick = () => { state.scope = b.dataset.r; state.picked = true; state.sel = null; remember(); load(); }; });
   $('selBench').onchange = () => { state.bench = $('selBench').value; render(); };
   $('segMetric').querySelectorAll('button').forEach(b => { b.onclick = () => { state.metric = b.dataset.m; state.sort = b.dataset.m === 'hybrid' ? 'rate' : b.dataset.m; state.dir = -1; remember(); render(); }; });
   $('find').oninput = () => { state.find = $('find').value; render(); };
-  $('selRange').onchange = () => { state.range = +$('selRange').value; remember(); $('csvBtn').href = '/api/export/packers.csv?days=' + state.range; load(); };
   $('tvBtn').onclick = () => { document.body.classList.toggle('tv'); $('tvBtn').classList.toggle('on'); };
 
   /* ---------- render ---------- */
@@ -321,10 +343,11 @@
     if(!model) return;
     hideTip();
     $('segShift').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === state.shift));
+    $('segScope').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.r === state.scope));
     $('segMetric').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === state.metric));
     const shifts = shiftsInView();
     const people = packersInView();
-    $('count').textContent = people.length + ' packer' + (people.length === 1 ? '' : 's') + ' · ' + shifts.length + ' shift' + (shifts.length === 1 ? '' : 's') + ' · ' + (state.day === 'all' ? 'all days on file' : dayLab(state.day));
+    $('count').textContent = people.length + ' packer' + (people.length === 1 ? '' : 's') + ' · ' + shifts.length + ' shift' + (shifts.length === 1 ? '' : 's') + ' · ' + scopeLab();
 
     const T = blank();
     people.forEach(p => { ['lines', 'scans', 'pieces', 'cartons', 'out', 'hours', 'delivLines', 'orders', 'known', 'worth'].forEach(k => { T[k] += p[k]; }); });
@@ -603,7 +626,8 @@
   /* ---------- loading ---------- */
   async function load(){
     try{
-      const r = await fetch('/api/packers?days=' + state.range, { cache: 'no-store' });
+      $('csvBtn').href = '/api/export/packers.csv?days=' + scopeDays();
+      const r = await fetch('/api/packers?days=' + scopeDays(), { cache: 'no-store' });
       if(!r.ok){ $('empty').hidden = false; $('empty').textContent = 'The packer report is not available on this copy (' + r.status + ').'; return; }
       model = await r.json();
       if(!model.shifts || !Object.keys(model.shifts).length){
@@ -613,15 +637,15 @@
       }
       $('empty').hidden = true;
       buildControls();
-      /* first open: the latest day that has a real shift on it */
-      if(!state.pickedDay){
-        const days = Array.from(new Set(Object.values(model.shifts).filter(S => S.lines >= 20).map(S => S.day))).sort();
-        if(days.length){ state.day = days[days.length - 1]; $('selDay').value = state.day; }
+      /* first open on Today before anyone has packed: fall back to
+         yesterday, then to the week, so the page never opens on nothing */
+      if(!state.picked){
+        const real = day => Object.values(model.shifts).some(S => S.day === day && S.lines >= 20);
+        if(state.scope === 'today' && !real(todayKey())){ state.scope = real(yesterdayKey()) ? 'yesterday' : '7'; state.picked = true; return load(); }
       }
       render();
     }catch(e){ $('empty').hidden = false; $('empty').textContent = 'Could not load the packer report: ' + e.message; }
   }
-  $('csvBtn').href = '/api/export/packers.csv?days=' + state.range;
   load();
   setInterval(load, 60000);
   try{ const es = new EventSource('/api/events'); es.addEventListener('data', () => { if(timer) clearTimeout(timer); timer = setTimeout(load, 1500); }); }catch(e){}

@@ -17,15 +17,16 @@ Node standard library only, no build step, one Fly machine, data on one volume.
 | **Shift** (`/`) | The home page. Four step cards, Pick, Pack, Stage, Ship, each with one hero number and the two or three figures under it; what needs attention, ranked; what to clear next; pace by the hour; the feed pills. | `/api/shift`, built from the modules' own APIs and cached 15 s |
 | **Pick** (`/stage/pickers`) | Picks against target by person, this shift, today, 7 or 30 days. The pickers tab of Staging Lane Health. | stage module |
 | **Pack** (`/pack/pack`) | The pack board: units and lines off the benches, pace against the day before, bench by hour. Beside it, Packer performance (`/stage/packers`): lines per packer, lines an hour, what is flowing into each bench. | pack module, stage module |
-| **Stage** (`/stage/tv`) | The lane board: floor TV, ops view, classic and phone views. | stage module |
+| **Stage** (`/stage/tv`) | The lane board: floor TV, ops view, the one-screen Overview (pick and pack side by side), classic and phone views. | stage module |
 | **Ship** (`/ship`) | Orders out of the door by the hour, totes out, and what they were worth once the two ECC value exports are switched on. | stage module `/api/board` |
 | **People** (`/people`) | The same questions for every crew. Pickers: performance, over time, review, months (stage module). Packers: performance (stage module) and **Packers over time** (`/people/packers`), one row per packer over a week, a month or a quarter, built by the hub from the module's own shift blocks. Weekend Overtime stays its own app. | stage module, `lib/packpeople.js` |
 | **Improve** (`/improve`) | The CI idea board (its own app), the pick standards, the definitions. | links and the stage module |
 | **System** (`/system`) | The health board: both modules and every outside dashboard checked once a minute, a week of history, what changed. | `lib/checker.js` |
 
 A module page carries the hub's black section bar at the top with the module's
-own sub-pages on the right. TV views (`?tv=1`, `/stage/panel`, `/stage/phone`)
-and anything loaded in an iframe are served bare, as the module wrote them.
+own sub-pages on the right. TV views (`?tv=1`, `/stage/panel`, `/stage/phone`),
+the stage module's one-screen Overview (`/stage/`) and anything loaded in an
+iframe are served bare, as the module wrote them.
 
 ## What is in here
 
@@ -40,7 +41,7 @@ and anything loaded in an iframe are served bare, as the module wrote them.
 | `lib/pages.js` | the sign-in page and the health board |
 | `lib/checker.js` | asks every dashboard how it is, keeps samples and events, works out uptime and answer times |
 | `lib/auth.js` | the door: PIN, signed 180-day cookie, lockouts, "sign out everywhere" |
-| `modules/stage/` | Staging Lane Health, build `7667e4d+packers-d 2026-11-05`, the same build the live staging-lane-health.fly.dev copy runs (see `modules/UPSTREAM.md`) |
+| `modules/stage/` | Staging Lane Health, build `e91b177 2026-11-06`, the same build the live staging-lane-health.fly.dev copy runs (see `modules/UPSTREAM.md`) |
 | `modules/pack/` | Arden Pack, build `ac3544a` |
 | `dashboards.json` | the outside links (`links`) and what the System board checks |
 | `tools/make-secrets.js` | makes the Fly secrets (PIN hash, session secret) |

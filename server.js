@@ -158,7 +158,11 @@ async function handle(req, res) {
       if (m === 'GET' && !/^\/api\//.test(sub)) return html(res, 200, pages.loginPage(Object.assign({ next: safeNext(p + u.search) }, SITE)));
       return json(res, 401, { ok: false, error: 'not signed in' });
     }
-    const tv = u.searchParams.get('tv') === '1' || /^\/(panel|fit|phone)/.test(sub) || String(req.headers['sec-fetch-dest'] || '') === 'iframe';
+    /* served as the module wrote them, no hub bar: TV views, panels, the
+       phone view, anything inside an iframe, and the stage module's home,
+       a one-screen overview that scales itself under its own bar only */
+    const tv = u.searchParams.get('tv') === '1' || /^\/(panel|fit|phone)/.test(sub) || String(req.headers['sec-fetch-dest'] || '') === 'iframe' ||
+      (mod === 'stage' && /^\/(index\.html)?$/.test(sub));
     return modules.proxy(mod, req, res, {
       proto: DEV ? 'http' : 'https', ip: clientIp(req), bare: open || tv,
       shell: (h, id, sp) => shell.inject(h, shell.sectionOf(id, sp), '/' + id + sp.split('?')[0]),

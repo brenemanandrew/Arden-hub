@@ -134,6 +134,24 @@ body.cloud .bar .mode{ color:var(--amber); border-color:var(--amber); }
   .bar .tools .btn{ padding:5px 7px; }
 }
 .bar .tools a.btn{ line-height:normal; }
+/* The bar's places to go are buttons: an icon with its name under the
+   cursor and beside it when there is room. One shape for all of them, so
+   the eye finds the row and not six different links. */
+.bar nav .ib, .bar .ib{ display:inline-flex; align-items:center; gap:7px; margin-left:8px; padding:6px 10px; border-radius:7px;
+  border:1px solid #2a2a2a; background:#141414; color:#d6d5cc; font:inherit; font-size:13px; font-weight:700; text-decoration:none;
+  cursor:pointer; line-height:1; white-space:nowrap; }
+.bar .ib svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:0 0 auto; }
+.bar .ib:hover, .bar .ib.on, .bar nav .dd.on > .top.ib{ color:var(--amber); border-color:#4a3d10; background:#1c1a12; }
+.bar nav .dd{ margin-left:0; }
+.bar .dd > .top.ib i{ margin-left:-2px; }
+.bar .live{ display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%; border:1px solid #2a2a2a; background:#141414; margin-right:2px; }
+.bar .live .d{ width:14px; height:14px; border-radius:50%; background:#555; transition:background .3s; }
+.bar .live.ok .d{ background:var(--good); box-shadow:0 0 10px var(--good); animation:livepulse 2.4s ease-in-out infinite; }
+.bar .live.warn .d{ background:var(--warn); box-shadow:0 0 8px var(--warn); }
+.bar .live.bad .d{ background:var(--crit); box-shadow:0 0 8px var(--crit); }
+@keyframes livepulse{ 0%,100%{ opacity:1; } 50%{ opacity:.55; } }
+@media (max-width:1180px){ .bar .ib span{ display:none; } .bar .ib{ padding:6px 8px; } }
+
 .btn.bulb{ background:#222; color:#aaa; border-color:#444; padding:4px 8px; line-height:0; margin-left:14px; }
 .btn.bulb .glass{ fill:none; stroke:currentColor; stroke-width:1.8; }
 .btn.bulb.lit{ color:var(--amber); border-color:var(--amber); }
