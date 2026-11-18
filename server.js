@@ -35,6 +35,7 @@ const { makeAuth } = require('./lib/auth');
 const { Checker } = require('./lib/checker');
 const { Modules } = require('./lib/modules');
 const { shiftModel } = require('./lib/shift');
+const packpeople = require('./lib/packpeople');
 const shell = require('./lib/shell');
 const pages = require('./lib/pages');
 const sections = require('./lib/sections');
@@ -149,6 +150,9 @@ async function handle(req, res) {
   const signedIn = auth.hasSession(req);
   if (mod) {
     const sub = p.slice(mod.length + 1) || '/';
+    /* the stage module still answers /pack with a redirect to the old
+       standalone app; here the pack board is the next module over */
+    if (mod === 'stage' && /^\/(pack(\.html)?|api\/pack(\/.*)?)$/.test(sub)) return send(res, 302, '', 'text/plain', { Location: sub.indexOf('/api/') === 0 ? '/pack' + sub + u.search : '/pack/pack' });
     const open = modules.isOpen(mod, sub);
     if (!open && !signedIn) {
       if (m === 'GET' && !/^\/api\//.test(sub)) return html(res, 200, pages.loginPage(Object.assign({ next: safeNext(p + u.search) }, SITE)));
@@ -165,17 +169,26 @@ async function handle(req, res) {
   if (p === '/pick') return send(res, 302, '', 'text/plain', { Location: '/stage/pickers' });
   if (p === '/status') return send(res, 302, '', 'text/plain', { Location: '/system' });
 
-  if (m === 'GET' && ['/', '/ship', '/people', '/improve', '/system'].indexOf(p) >= 0) {
+  if (m === 'GET' && ['/', '/ship', '/people', '/people/packers', '/improve', '/system'].indexOf(p) >= 0) {
     if (!signedIn) return html(res, 200, pages.loginPage(Object.assign({ next: p === '/' ? safeNext(u.searchParams.get('next')) === '/' ? '' : safeNext(u.searchParams.get('next')) : p }, SITE)));
     if (p === '/') return html(res, 200, sections.shiftPage());
     if (p === '/ship') return html(res, 200, sections.shipPage());
     if (p === '/people') return html(res, 200, sections.peoplePage(CONFIG.links));
+    if (p === '/people/packers') return html(res, 200, sections.packPeoplePage());
     if (p === '/improve') return html(res, 200, sections.improvePage(CONFIG.links));
     if (p === '/system') return html(res, 200, systemPage(u.searchParams.get('tv') === '1'));
   }
 
   if (p.indexOf('/api/') === 0) {
     if (!signedIn) return json(res, 401, { ok: false, error: 'not signed in' });
+    if (p === '/api/packers/people' && m === 'GET') {
+      const days = Math.max(1, Math.min(120, parseInt(u.searchParams.get('days'), 10) || 30));
+      try {
+        const r = await modules.getJson('stage', '/api/packers?days=' + days, 15000);
+        if (r.code !== 200) return json(res, 502, { ok: false, error: 'the packer report answered ' + r.code });
+        return json(res, 200, packpeople.summarise(r.body, { shift: u.searchParams.get('shift') || 'all' }));
+      } catch (e) { return json(res, 502, { ok: false, error: e.message }); }
+    }
     if (p === '/api/shift' && m === 'GET') { try { return json(res, 200, await shiftModel(modules)); } catch (e) { return json(res, 500, { ok: false, error: e.message }); } }
     if (p === '/api/system' && m === 'GET') return json(res, 200, { ok: true, modules: modules.status(), demo: DEMO, checker: checker.summary() });
     if (p === '/api/status' && m === 'GET') return json(res, 200, checker.summary());

@@ -47,15 +47,19 @@ function taskLinesOn(rows, dayKey){
   const find = model.makeFinder(model.norm(rows[hIdx]));
   const cAct = find('activity'), cDate = find('confirmation date'), cDoc = find('document'), cItem = find('document item');
   if(cAct < 0 || cDate < 0 || cDoc < 0) return null;
-  const set = new Set();
+  /* confirmed pick tasks on the day - the picker page's count, which the
+     board now shows too, so the report agrees with the wall. It used to
+     be distinct delivery lines, smaller by every line picked from more
+     than one bin. */
+  let n = 0;
   for(let i = hIdx + 1; i < rows.length; i++){
     const r = rows[i] || [];
     if(String(r[cAct] == null ? '' : r[cAct]).trim().toUpperCase() !== 'PICK') continue;
     const d = model.parseExcelDate(String(r[cDate] == null ? '' : r[cDate]));
     if(!d || model.dayKey(d) !== dayKey) continue;
-    set.add(String(r[cDoc] == null ? '' : r[cDoc]) + '\u0001' + (cItem >= 0 ? String(r[cItem] == null ? '' : r[cItem]) : ''));
+    n++;
   }
-  return set.size;
+  return n;
 }
 
 /* the last complete Monday-to-Sunday week before `now`, as day keys */
@@ -197,7 +201,7 @@ class Eos {  constructor(app, log){
     if(totals.util != null && totals.util < st.prodFloor) watch.push('Crew productive time ' + totals.util + '% against a floor of ' + st.prodFloor + '%');
     if(bottom.length && bottom[0].pct != null && bottom[0].pct < 50) watch.push(bottom.filter(p => p.pct < 50).length + ' pickers under half of standard for the week');
     return {
-      title: s.title || 'Staging Lane Health', week: wk, generatedAt: Date.now(), why, dayHours: dh, prodFloor: st.prodFloor,
+      title: s.title || 'Arden DC Dashboard', week: wk, generatedAt: Date.now(), why, dayHours: dh, prodFloor: st.prodFloor,
       totals, byDay: worked.length ? byDay.filter(r => r.picks > 0 || r.orders) : byDay, areas: areaList, top, bottom, ranked: ranked.length, watch,
       footnote: 'picks, lines and rates from the task export by confirmation day; orders shipped from the staging log; standards from Pick Standards'
     };
@@ -251,7 +255,7 @@ class Eos {  constructor(app, log){
     const areas = tasks ? tasks.areas.map(a => ({ area: a.area, confirmed: a.confirmed, open: a.open, pickers: a.pickers, rate: a.ratePerHour, target: a.target })) : [];
     // lines: the larger of the two exports, as on the board
     const O = (app.ingest.derived || {}).orders || { pickDays: {} };
-    const ordersLines = (O.pickDays || {})[win.day] || 0;
+    const ordersLines = Math.max((O.pickDays || {})[win.day] || 0, app.lines ? app.lines.count(win.day) : 0);
     const picked = Math.max(ordersLines, taskLines || 0);
     const goal = Math.max(0, parseInt(s.goalLines, 10) || 0);
     const lines = { picked, goal, pct: goal ? Math.round(picked / goal * 100) : null, source: taskLines != null && taskLines > ordersLines ? 'task confirmations' : 'order report' };
@@ -273,7 +277,7 @@ class Eos {  constructor(app, log){
     if(exc.hospital) watch.push(exc.hospital + ' orders with a tote in problem solve');
     if(tasks && tasks.open){ const worst = areas.slice().sort((x, y) => y.open - x.open)[0]; if(worst) watch.push(tasks.open + ' pick tasks left open, most in ' + worst.area + ' (' + worst.open + ')'); }
     return {
-      title: s.title || 'Staging Lane Health', shift: win, generatedAt: Date.now(), why,
+      title: s.title || 'Arden DC Dashboard', shift: win, generatedAt: Date.now(), why,
       lines, picks: { confirmed: tasks ? tasks.confirmed : (crew.picks || null), open: tasks ? tasks.open : null, note: picksNote },
       staging, areas, crew, top, bottom, minorCount: (rep.minor || []).length + (people.length - ranked.length), watch, notes: notes || [],
       footnote: 'lines from the ' + lines.source + '; picks and rates from the task export; standards from Pick Standards'

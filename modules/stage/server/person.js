@@ -95,7 +95,7 @@ function shiftSplit(days, active, st){
 function stat(who, list, st){
   if(!list.length) return null;
   const m = mergeDays(who, list);
-  const s = score(m, st.targets, st.windowMin);
+  const s = score(m, st.targets, st.windowMin, { dayHours: st.dayHours });
   return {
     picks: s.total, lines: s.lines, hours: s.activeHours, worked: round(m.worked, 2), days: s.days,
     rate: s.rate, lineRate: s.lineRate, pct: s.pct, expected: s.expected,

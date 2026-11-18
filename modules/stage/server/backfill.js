@@ -373,6 +373,12 @@ class Backfill {
 
         const read = got.rows.length - h - 1;
         if(read > MAX_ROWS) throw new Error(read.toLocaleString() + ' rows in one window, over the ' + MAX_ROWS.toLocaleString() + ' rail; run it again with fewer days per export');
+        /* the packer page keeps its own shift blocks off the same export: a
+           shift already on file is only replaced by a fuller reading */
+        if(app.packhist){
+          try{ app.packhist.observe(got.rows, null, { keepFuller: true }); }
+          catch(e){ this.log('packlines: ' + e.message, 'warn'); }
+        }
         inARow = 0;
 
         /* file by confirmation day, keeping only the days this slice can see
@@ -392,6 +398,11 @@ class Backfill {
 
         const keys = Array.from(byDay.keys()).sort();
         for(const k of keys){
+          /* today and yesterday also go into the memory the live pull
+             reads back through, or the next scheduled read - two minutes
+             from now, with its narrow window - would put the day back the
+             way it was. Older days it ignores; those are the rollup's. */
+          if(app.tasks){ try{ app.tasks.observe([header].concat(byDay.get(k)), Date.now()); }catch(e){} }
           const res = app.pickers.observeIfBetter([header].concat(byDay.get(k)), k, areaMap);
           /* the oldest day of the whole range is short by nature: its own
              lead-in reaches back before anything SAP was asked for */

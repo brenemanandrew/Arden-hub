@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Staging Lane Health - Performance review</title>
+<title>Arden DC Dashboard - Performance review</title>
 <link rel="stylesheet" href="/web/board2.css">
 <style>
   .rhead{ display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; margin:0 0 16px; }
@@ -37,7 +37,7 @@
   .win.short .v{ opacity:.55; font-weight:700; }
   .win.short .n{ color:var(--serious); font-weight:600; }
 
-  .gauges{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .gauges{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
   .g{ background:var(--tile); border:1px solid var(--hair); border-radius:11px; padding:14px 16px; }
   .g .t{ font-size:12px; color:var(--muted); font-weight:600; }
   .g .v{ font-size:34px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.2; }
@@ -190,7 +190,7 @@
     /* A sheet of letter paper is narrower than the width at which this
        page stacks, so without saying otherwise a review prints stacked
        over two pages. It is meant to be one, in front of two people. */
-    .gauges{ grid-template-columns:repeat(3,1fr) !important; }
+    .gauges{ grid-template-columns:repeat(4,1fr) !important; }
     .wins{ grid-template-columns:repeat(4,1fr) !important; }
     .g .v, .win .v{ font-size:25px; }
     .rhead h1{ font-size:24px; }
@@ -361,6 +361,21 @@ function gauges(P){
       track(per.prod, 110, P.prodFloor) +
       '<div class="d">' + fmtH(per.hours) + ' picking across ' + per.days + ' days, of ' +
         fmtH(per.days * P.dayHours) + ' the shift allows. Green from ' + P.prodFloor + '%.</div></div>' +
+    /* The one the rate on its own hides. A supervisor reading 131 and
+       nothing else is reading a pace, not a shift: 131 earned in 46% of
+       the day is 60% of what a full day should produce. Both numbers are
+       true and only together are they the answer. */
+    '<div class="g"><div class="t">Effective output</div>' +
+      '<div class="v ' + band(per.effective) + '">' + (per.effective == null ? '\u2013' : per.effective + '%') + '</div>' +
+      track(per.effective, 130, 100) +
+      '<div class="d">' + (per.pct == null ? '\u2013' : per.pct + '%') + ' while picking, across ' +
+        (per.activeShare == null ? '\u2013' : per.activeShare + '%') + ' of the shift. ' +
+        (per.tracedShare != null ? '<b>' + per.tracedShare + '%</b> of the shift is traced' +
+          (per.tracedShare < 60 ? ' \u2014 too little to read the share as idle time' : '') + '. ' : '') +
+        (per.shortDay ? '<b>Short days:</b> scheduled ' + fmtH(per.schedHours) + ' against ' +
+          fmtH(per.days * P.dayHours) + ', so the share is of a full shift they were never rostered for. ' : '') +
+        (per.overtime ? '<b>Overtime:</b> active time is held at a full shift, so the extra hours raise the rate rather than the share. ' : '') +
+        '</div></div>' +
     '<div class="g"><div class="t">Total picks</div>' +
       '<div class="v">' + per.picks.toLocaleString() + '</div>' +
       '<div class="d" style="margin-top:9px"><b>' + perDay.toLocaleString() + '</b> a day over ' + per.days +

@@ -38,6 +38,9 @@ const COMMANDS = [
     run: (app, why) => restartService(app, why) },
   { name: 'pull-now',        lab: 'Pull from SAP now',    match: /^pull[\s_-]*now/i,
     run: (app, why) => { if(!app.puller) return { ok: false, why: 'no puller on this copy' }; app.puller.pullNow(); return { ok: true, why: 'a cycle was started' }; } },
+  { name: 'ecc-signin',      lab: 'Sign in to ECC',       match: /^(ecc|sign[\s_-]*in[\s_-]*ecc|vl06o)/i,
+    run: (app, why) => app.sapwatch ? app.sapwatch.signInEcc(why || 'asked from the Admin page')
+                                    : { ok: false, why: 'no SAP recovery on this copy' } },
   { name: 'backup-now',      lab: 'Back up now',          match: /^back[\s_-]*up/i,
     run: (app, why) => { if(!app.backup) return { ok: false, why: 'no backups on this copy' }; const r = app.backup.run(why); return { ok: !!r.ok, why: r.ok ? (r.days + ' days of history, ' + Math.round(r.bytes / 1024) + ' KB') : r.error }; } }
 ];

@@ -155,4 +155,20 @@ function liveShift(sched, now){
 }
 function names(sched){ const out = []; (sched || []).forEach(s => { if(out.indexOf(s.name) < 0) out.push(s.name); }); return out; }
 
-module.exports = { DEFAULT_SCHEDULE, effectiveText, parseSchedule, dayShape, shiftAt, liveShift, shiftsOn, names, weekday, prevKey };
+/* How many hours each shift that day really leaves for picking: its span
+   less its own breaks. Not the paid shift and not the standard day - what
+   this person was actually scheduled to be on the floor for, which is the
+   only honest thing to measure a short day against. Keyed by shift name,
+   because two shifts on one day are two different answers. */
+function shiftHours(sched, dayKey){
+  const out = {};
+  if(!sched || !sched.length) return out;
+  shiftsOn(sched, dayKey).forEach(s => {
+    const span = Math.max(0, (s.end > s.start ? s.end : s.end + 24) - s.start);
+    const brk = (s.breaks || []).reduce((t, b) => t + (b.min || 0) / 60, 0);
+    out[s.name] = round(Math.max(0, span - brk));
+  });
+  return out;
+}
+
+module.exports = { shiftHours, DEFAULT_SCHEDULE, effectiveText, parseSchedule, dayShape, shiftAt, liveShift, shiftsOn, names, weekday, prevKey };

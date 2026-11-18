@@ -7,8 +7,27 @@ volume (`/data/stage`, `/data/pack`).
 
 | Module | Upstream | Build | Mounted at | Child port |
 |---|---|---|---|---|
-| `stage/` | Staging Lane Health (`F:\Projects\Staging Lane Health`) | `64c5a53 2026-10-22` (`stage/BUILD.txt`) | `/stage/...` | 8481 |
+| `stage/` | Staging Lane Health, shown on its pages as "Arden DC Dashboard" (`F:\Projects\Staging Lane Health`; the kit tree with the packer work is `Apps\Staging Lane Health\source\StagingLaneHealth` on Drive) | `7667e4d+packers-d 2026-11-05` (`stage/BUILD.txt`), the build the live staging-lane-health.fly.dev copy runs | `/stage/...` | 8481 |
 | `pack/` | Arden Pack (`F:\Projects\Arden Pack`) | `ac3544a` | `/pack/...` | 8482 |
+
+## What the 2026-11-05 build added (over 64c5a53)
+
+- The board is called **Arden DC Dashboard** on its own pages; program and
+  folder names are unchanged.
+- **`/packers`, Packer performance** (`server/packlines.js`, `web/packers.html`,
+  `/api/packers?days=`, `/api/export/packers.csv`): lines per packer from the
+  same WHTask export, one shift block per day kept in
+  `<data>/stage/packlines/history.json` and carried in the cloud push
+  (`packHist`, `packCfg`). The hub's Pack section links it, the Shift card
+  reads it, and `/people/packers` folds the blocks into one row per person.
+- The ECC delivery pull is out of the pull cycle (`pull.deliveries.enabled`
+  defaults to false), so the Ship value cards wait until it is switched on.
+- `/pack` and `/api/pack` on the module redirect to the old standalone Arden
+  Pack site. The hub answers those paths itself first and sends them to its
+  own Pack module (`server.js`), so the module file is untouched.
+- Kits: `StagingLaneHealth-7667e4d-packers-d-2026-11-05.zip` in
+  `Apps\Staging Lane Health\builds` on Drive (the 2026-10-28 one is the
+  same build without the packer work).
 
 ## Taking a new build
 

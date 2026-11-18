@@ -35,6 +35,7 @@
       ['/quad', 'Wall panel', 'quad', 'four views on one screen', 'host'] ] },
     { label: 'Review data', key: 'review', items: [
       ['/pickers', 'Picker performance', 'pickers', 'this shift, today, or a range, against standard'],
+      ['/packers', 'Packer performance', 'packers', 'lines per packer, lines an hour, work arriving at each bench'],
       ['/people', 'People', 'people', 'everyone over a week, a month, a year'],
       ['/months', 'Months', 'months', 'the year a month at a time'],
       ['/data', 'Get the data', 'data', 'exports, reports and live links, as files'] ] },
@@ -60,7 +61,7 @@
     }).join('');
     bar.innerHTML =
       '<a href="/" class="logo-link" title="Home"><img class="logo" src="/web/logo.png" alt="Hubbell"></a>' +
-      '<div class="title" id="title">STAGING LANE <b>HEALTH</b></div>' +
+      '<div class="title" id="title">ARDEN DC <b>DASHBOARD</b></div>' +
       '<span class="mode" id="modePill"></span>' +
       '<div class="sub" id="zoneName">' + (d.sub || '') + '</div>' +
       ('key' in d ? '<div id="key"></div>' : '') +

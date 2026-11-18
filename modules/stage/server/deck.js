@@ -209,7 +209,7 @@ function buildEosDeck(d){
   let sh = '';
   // header
   sh += shpRect(0, 0, 100, 12, '000000') +
-    shpText(3, 0, 55, 12, [{ t: d.title || 'Staging Lane Health', sz: 2400, b: true, col: 'FFFFFF' }]) +
+    shpText(3, 0, 55, 12, [{ t: d.title || 'Arden DC Dashboard', sz: 2400, b: true, col: 'FFFFFF' }]) +
     shpText(55, 1, 42, 5, [{ t: 'END OF SHIFT REPORT', sz: 1000, b: true, col: AMBER }], { align: 'r' }) +
     shpText(55, 5.5, 42, 6, [{ t: d.shift.name + ' shift' + DOT + dateStr + DOT + tm(d.shift.from) + ' to ' + tm(d.shift.to), sz: 1200, col: 'FFFFFF' }], { align: 'r', anchor: 't' }) +
     shpRect(0, 12, 100, 0.8, AMBER);
@@ -316,7 +316,7 @@ function buildWeekDeck(d){
   const span = new Date(d.week.from + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + ' to ' + new Date(d.week.to + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   let sh = '';
   sh += shpRect(0, 0, 100, 12, '000000') +
-    shpText(3, 0, 55, 12, [{ t: d.title || 'Staging Lane Health', sz: 2400, b: true, col: 'FFFFFF' }]) +
+    shpText(3, 0, 55, 12, [{ t: d.title || 'Arden DC Dashboard', sz: 2400, b: true, col: 'FFFFFF' }]) +
     shpText(55, 1, 42, 5, [{ t: 'WEEK IN REVIEW', sz: 1000, b: true, col: AMBER }], { align: 'r' }) +
     shpText(55, 5.5, 42, 6, [{ t: 'Monday ' + span + DOT + T.daysWithData + ' working day' + (T.daysWithData === 1 ? '' : 's'), sz: 1200, col: 'FFFFFF' }], { align: 'r', anchor: 't' }) +
     shpRect(0, 12, 100, 0.8, AMBER);

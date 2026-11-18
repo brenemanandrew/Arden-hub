@@ -174,7 +174,27 @@ function sliceScore(picks, lines, hours, byArea, targets){
 }
 
 /* One person's numbers from their raw counts. */
-function score(rec, targets, windowMin){
+/* Three figures, because the rate on its own has been read as the whole
+   answer and it is not. Somebody can score 131 against standard while
+   being active for 46% of the shift: fast while picking, picking for
+   three hours of six and a half. The rate says that is not a pace
+   problem; on its own it hides that it is a presence one.
+
+     rate        - picks an hour while active, against standard. Unchanged:
+                   it is still what tells a slow picker from an absent one.
+     activeShare - active hours over the standard day. Measured against the
+                   6.5 hour day rather than the hours somebody was rostered,
+                   so the figure means the same thing for everybody, and
+                   capped at 100% so a long day reads as a full one.
+     effective   - the two multiplied: what the shift actually produced
+                   against what a full one should. 131 x 0.46 = 60.
+
+   tracedShare is printed beside them and is the reason to trust them or
+   not: picking plus other recorded work, over the same day. A low active
+   share on a low traced share is a hole in what SAP wrote down, not a
+   person standing still, and the two must never be confused on a page
+   somebody's review is built from. */
+function score(rec, targets, windowMin, opt){
   const hours = Math.max(MIN_HOURS, rec.activeHours != null ? rec.activeHours : activeHours(rec.times, windowMin));
   let expectedHours = 0, targeted = 0;
   for(const area in rec.byArea){
@@ -204,8 +224,39 @@ function score(rec, targets, windowMin){
       pct: (t > 0 && ah >= 0.05 && n >= 3) ? Math.round(r / t * 100) : null
     };
   }
+  /* the real active time, not the floor score() uses to keep a rate out of
+     the thousands - a floor would overstate presence on a thin day */
+  const dayH = (opt && opt.dayHours > 0) ? +opt.dayHours : 6.5;
+  const days = rec.days || 1;
+  const fullH = dayH * days;
+  /* the hours as the page prints them, so the share can be checked by
+     hand: 3.22 shown and 49% shown must be the same division. Using the
+     unrounded value gave 3.22 and 50%, which is the kind of small lie
+     that costs a supervisor the argument. */
+  const actH = round(rec.activeHours != null ? rec.activeHours : hours, 2);
+  const rawShare = fullH > 0 ? actH / fullH : null;
+  const activeShare = rawShare == null ? null : Math.min(1, rawShare);
+  const sharePct = activeShare == null ? null : Math.round(activeShare * 100);
+  const pctOfStd = expected > 0 ? Math.round(rec.total / expected * 100) : null;
+  const tracedH = actH + (rec.otherHours || 0);
+  /* Scheduled shorter than the standard day: four hours rostered and all
+     four worked is 62%, which is a full shift, not a two hour hole. Only
+     said when the day on file actually recorded the schedule. */
+  const schedH = (rec.schedKnown === false || rec.schedH == null) ? null : rec.schedH;
   return {
     who: rec.who, total: rec.total, lines: lines, lineRate: round(lines / hours, 1), byArea: rec.byArea,
+    activeShare: sharePct,
+    /* worked from the printed share, not the fraction behind it, so the
+       three figures on the page multiply out to each other */
+    effective: (pctOfStd == null || sharePct == null) ? null : Math.round(pctOfStd * sharePct / 100),
+    tracedShare: fullH > 0 ? Math.min(100, Math.round(tracedH / fullH * 100)) : null,
+    otherHours: round(rec.otherHours || 0, 2),
+    fullHours: round(fullH, 2), schedHours: schedH == null ? null : round(schedH, 2),
+    shortDay: schedH == null ? false : schedH < fullH - 0.01,
+    /* active time is capped at the standard day, so the extra hours of an
+       overtime day land on the rate instead - a 140 there is more time, not
+       a faster pace, and the page has to say so */
+    overtime: rawShare != null && rawShare > 1.01,
     areaStat: areaStat,
     activeHours: round(hours, 2), rate: round(rate, 1),
     targetRate: round(targetRate, 1), expected: Math.round(expected),
@@ -253,6 +304,16 @@ function buildRec(r, st, blocked){
            windows: win, firstH: r.firstH, lastH: r.lastH };
 }
 
+/* A packer's day: the same record, stripped to what the packing figure
+   uses. No areas - a pack station is not a pick area - and no "other",
+   because what a packer did that was not packing is already somebody's
+   picking record. */
+function packRec(r, st, blocked){
+  const b = buildRec(r, st, blocked);
+  return { total: b.total, lines: b.lines, byHour: b.byHour, activeHours: b.activeHours,
+           windows: b.windows, firstH: b.firstH, lastH: b.lastH };
+}
+
 const liveShift = (now, sched) => schedule.liveShift(sched, now);
 
 class Pickers {
@@ -290,6 +351,9 @@ class Pickers {
         return b;
       })(),
       lineKey: String(s.lineKey || '').split(',').map(x => x.trim()).filter(Boolean),
+      /* which activity codes are packing. ZLOD - pack to loading - unless
+         the floor says otherwise; blank turns the packer figures off. */
+      packActs: String(s.packActs == null ? 'ZLOD' : s.packActs).split(',').map(x => x.trim().toUpperCase()).filter(Boolean),
       /* the review page's own settings, defaulted here so a config written
          before they existed still answers */
       review: (() => {
@@ -355,7 +419,31 @@ class Pickers {
          can find them and say what they were doing. */
       (rec.total > 0 ? day : others)[who] = rec;
     }
-    this.history[todayKey] = { at: Date.now(), pickers: day, others, blocked, shape: { working: shape.working, breaks: shape.breaks, closed: shape.closed, setup: shape.setup, wrap: shape.wrap },
+    /* The same pass again for the packers. Their figure is lines an hour,
+       filed apart from the pickers' because a pack confirmation is not a
+       pick and must never drift into the picking rate every other page
+       rests on. */
+    const packers = {};
+    if(st.packActs.length){
+      let praw = null;
+      try{ praw = model.computePickers(rows, areaMap, todayKey, st.lineKey, h => schedule.shiftAt(st.sched, todayKey, h).name, st.packActs); }
+      catch(e){ praw = null; }
+      for(const who in (praw || {})){
+        const r = praw[who];
+        if(!r.total) continue;
+        const rec = packRec(r, st, blocked);
+        if(r.shifts){
+          rec.shifts = {};
+          for(const k in r.shifts) if(r.shifts[k].total) rec.shifts[k] = packRec(r.shifts[k], st, blocked);
+        }
+        packers[who] = rec;
+      }
+    }
+    this.history[todayKey] = { at: Date.now(), pickers: day, others, packers, packActs: st.packActs, blocked,
+                               /* what each shift that day left for picking, so a four hour
+                                  shift is not read later as somebody missing two hours */
+                               shiftHours: schedule.shiftHours(st.sched, todayKey),
+                               shape: { working: shape.working, breaks: shape.breaks, closed: shape.closed, setup: shape.setup, wrap: shape.wrap },
                                columns: model.taskColumns(rows), lineKey: st.lineKey };
     // keep the file from growing without limit
     const keys = Object.keys(this.history).sort();
@@ -515,6 +603,72 @@ class Pickers {
     for(const who in out) out[who].sort((a, b) => a[0] - b[0]);
     return Object.keys(out).length ? out : null;
   }
+  /* Lines packed an hour. Built from the packer records the way the picking
+     series is, and kept separate from it all the way to the page: a packer
+     is not a slow picker and the two are never ranked together. By hour on
+     a day, by day over a range. */
+  packing(want, live, shiftName, days, st){
+    const by = days === 1 ? 'hour' : 'day';
+    const out = { acts: st.packActs, by, x: [], people: [], crew: [], days: 0,
+                  summary: { packers: 0, lines: 0, tasks: 0, hours: 0, lineRate: 0 } };
+    const merged = {}, xs = {};
+    want.forEach(k => {
+      const entry = this.history[k];
+      if(!entry || !entry.packers) return;
+      const off = live ? (live.offset[k] || 0) : 0;
+      let any = false;
+      for(const who in entry.packers){
+        if(st.hide.indexOf(who.toUpperCase()) >= 0) continue;
+        const whole = entry.packers[who];
+        const r = live ? (whole.shifts && whole.shifts[live.key]) : shiftName ? (whole.shifts && whole.shifts[shiftName]) : whole;
+        if(!r || !r.total) continue;
+        any = true;
+        const m = merged[who] || (merged[who] = { who, lines: 0, tasks: 0, hours: 0, firstH: null, lastH: null, at: {} });
+        const lines = r.lines == null ? r.total : r.lines;
+        m.lines += lines; m.tasks += r.total; m.hours += r.activeHours || 0;
+        if(r.firstH != null && (m.firstH == null || r.firstH + off < m.firstH)) m.firstH = r.firstH + off;
+        if(r.lastH != null && (m.lastH == null || r.lastH + off > m.lastH)) m.lastH = r.lastH + off;
+        if(by === 'hour'){
+          for(const h in (r.byHour || {})){
+            const b = r.byHour[h], x = +h + off;
+            if(!b || !b.n) continue;
+            const cell = m.at[x] || (m.at[x] = { lines: 0, tasks: 0, hours: 0 });
+            cell.lines += (b.lines == null ? b.n : b.lines); cell.tasks += b.n; cell.hours += b.active || 0;
+            xs[x] = true;
+          }
+        } else {
+          m.at[k] = { lines, tasks: r.total, hours: r.activeHours || 0 };
+          xs[k] = true;
+        }
+      }
+      if(any) out.days++;
+    });
+    if(by === 'hour'){
+      const hs = Object.keys(xs).map(Number).sort((a, b) => a - b);
+      if(hs.length) for(let h = hs[0]; h <= hs[hs.length - 1]; h++) out.x.push(h);
+    } else out.x = want.slice().reverse().filter(k => xs[k]);
+    /* an hour's rate is over the minutes actually worked in it; a day's
+       is floored the way the picking rate is, so a handful of lines in a
+       few minutes cannot read as a wild pace */
+    const hourRate = (lines, hours) => round(lines / Math.max(0.02, hours || 0), 1);
+    const dayRate = (lines, hours) => hours > 0 ? round(lines / Math.max(MIN_HOURS, hours), 1) : null;
+    const cellRate = by === 'hour' ? hourRate : dayRate;
+    out.people = Object.keys(merged).map(w => {
+      const m = merged[w];
+      return { who: w, lines: m.lines, tasks: m.tasks, hours: round(m.hours, 2), lineRate: dayRate(m.lines, m.hours),
+               firstH: m.firstH == null ? null : round(m.firstH, 2), lastH: m.lastH == null ? null : round(m.lastH, 2),
+               series: out.x.map(x => { const c = m.at[x]; return c ? { lines: c.lines, tasks: c.tasks, hours: round(c.hours, 2), lineRate: cellRate(c.lines, c.hours) } : null; }) };
+    }).sort((a, b) => (b.lineRate || 0) - (a.lineRate || 0) || b.lines - a.lines);
+    out.crew = out.x.map((x, i) => {
+      let lines = 0, tasks = 0, hours = 0, n = 0;
+      out.people.forEach(p => { const v = p.series[i]; if(v){ lines += v.lines; tasks += v.tasks; hours += v.hours; n++; } });
+      return n ? { lines, tasks, hours: round(hours, 2), lineRate: cellRate(lines, hours), packers: n } : null;
+    });
+    const s = out.summary;
+    out.people.forEach(p => { s.lines += p.lines; s.tasks += p.tasks; s.hours += p.hours; });
+    s.packers = out.people.length; s.hours = round(s.hours, 2); s.lineRate = dayRate(s.lines, s.hours) || 0;
+    return out;
+  }
   report(days, todayKey, opt){
     const st = this.settings();
     opt = opt || {};
@@ -562,10 +716,35 @@ class Pickers {
         const r = live ? (whole.shifts && whole.shifts[live.key]) : shiftName ? (whole.shifts && whole.shifts[shiftName]) : whole;
         if(!r) continue;
         any = true;
-        const m = merged[who] || (merged[who] = { who, total: 0, lines: 0, byArea: {}, areaHours: {}, activeHours: 0, days: 0, firstH: null, lastH: null });
+        const m = merged[who] || (merged[who] = { who, total: 0, lines: 0, byArea: {}, areaHours: {}, activeHours: 0,
+                                                 otherHours: 0, schedH: 0, schedKnown: true, days: 0, firstH: null, lastH: null });
         m.total += r.total;
         m.lines += (r.lines == null ? r.total : r.lines);
         m.activeHours += r.activeHours || 0;
+        m.otherHours += r.otherHours || 0;
+        /* How long this person was scheduled on the floor, day by day. A
+           named shift uses its own hours; the whole day uses the shifts it
+           has. A day filed before this was recorded leaves schedKnown
+           false, and the short-day flag then says nothing rather than
+           guessing - an old day is not a short one. */
+        const sh = entry.shiftHours || null;
+        if(!sh) m.schedKnown = false;
+        else{
+          const nm = live ? live.key : shiftName;
+          if(nm) m.schedH += (sh[nm] || 0);
+          else{
+            /* Which shift this person was on. When the record says, use it.
+               When it does not, the only safe reading is a day that ran one
+               shift - summing every shift on a two shift day would credit
+               one person with both and make a four hour day look full,
+               which is the one thing the short-day flag exists to catch.
+               Otherwise say nothing: unknown is not the same as normal. */
+            const mine = (whole.shifts && Object.keys(whole.shifts).length) ? Object.keys(whole.shifts)
+                       : (Object.keys(sh).length === 1 ? Object.keys(sh) : null);
+            if(!mine) m.schedKnown = false;
+            else m.schedH += mine.reduce((t, n) => t + (sh[n] || 0), 0);
+          }
+        }
         m.days++;
         for(const a in r.byArea){ m.byArea[a] = (m.byArea[a] || 0) + r.byArea[a]; areaSeen[a] = (areaSeen[a] || 0) + r.byArea[a]; }
         /* a day recorded before per-area hours existed is spread by pick
@@ -600,7 +779,7 @@ class Pickers {
        having a bad day, they are somebody who touched a few jobs. They are
        counted in the aside rather than ranked against a picking target. */
     const all = Object.keys(merged).map(w => {
-      const s = score(merged[w], st.targets, st.windowMin);
+      const s = score(merged[w], st.targets, st.windowMin, { dayHours: st.dayHours });
       s.windows = merged[w].windows || null;
       s.hourActive = merged[w].hourActive || null;
       s.hourPicks = merged[w].hourPicks || null;
@@ -701,6 +880,7 @@ class Pickers {
       targetsAreDefault: !String(((this.override || this.cfg.get().pickers || {}).targets) || '').trim(),
       windowMin: st.windowMin,
       lineKey: st.lineKey, linesAreTasks: !st.lineKey.length,
+      packing: this.packing(want, live, shiftName, days, st),
       columns: (() => { const e = this.history[todayKey]; return (e && e.columns) || []; })(),
       shift: (() => {
         // the span the activity view is drawn across

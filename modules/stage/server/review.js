@@ -136,7 +136,7 @@ function prodOf(active, days, st){
 function stat(who, list, st){
   if(!list.length) return null;
   const m = merge(who, list);
-  const s = score(m, st.targets, st.windowMin);
+  const s = score(m, st.targets, st.windowMin, { dayHours: st.dayHours });
   const worked = list.reduce((t, d) => t + (d.worked || 0), 0);
   /* Where the paid hours went.
 
@@ -171,6 +171,10 @@ function stat(who, list, st){
   return {
     picks: s.total, lines: s.lines, hours: s.activeHours, worked: round(worked, 2),
     days: s.days, rate: s.rate, lineRate: s.lineRate, pct: s.pct,
+    /* the rate times the share of the shift it was earned in: what these
+       days actually produced against what full ones should have */
+    effective: s.effective, activeShare: s.activeShare, tracedShare: s.tracedShare,
+    shortDay: s.shortDay, overtime: s.overtime, schedHours: s.schedHours,
     expected: s.expected, targetRate: s.targetRate,
     byArea: s.byArea, areaStat: s.areaStat,
     shift: sp,

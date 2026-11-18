@@ -8,6 +8,7 @@ const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
+const v8 = require('v8');
 
 const DRIVER = path.join(__dirname, 'sap', 'pull.ps1');
 const DRIVER_VBS = path.join(__dirname, 'sap', 'pull.vbs');
@@ -70,7 +71,33 @@ class Puller extends EventEmitter {
     this.logLine('[pull] ' + msg);
     this.emit('log', line);
   }
+  /* Whether the ECC delivery pull is on, when it last ran, and how it
+     went. Without this the only way to know the setting had saved was to
+     wait half an hour and read the log. */
+  deliveryStatus(){
+    const d = (this.pcfg || {}).deliveries || {};
+    return { enabled: !!d.enabled, everyMin: +d.everyMin || 30, lastAt: this.delAt || null,
+             running: !!this.delBusy, lastOk: this.delOk == null ? null : !!this.delOk };
+  }
   status(){ return Object.assign({ enabled: !!this.pcfg.enabled, intervalSec: this.pcfg.intervalSec, held: !!this.held, standby: !!this.standby }, this.st); }
+  /* What the service is holding, once per 250 MB step. On 26 Oct 2026 it
+     reached node's ceiling and aborted mid-read: the line before FATAL
+     ERROR was a routine export, so the log said nothing about a climb
+     that must have taken two hours. The shape of it belongs in the log
+     before the next crash, not after. */
+  noteMemory(){
+    const mb = Math.round(process.memoryUsage().heapUsed / 1048576);
+    const step = Math.floor(mb / 250);
+    if(this.memStep == null){ this.memStep = step; return; }
+    if(step < this.memStep){ this.memStep = step; return; }   // it came back down; say so again on the way up
+    if(step === this.memStep) return;
+    this.memStep = step;
+    const limit = Math.round(v8.getHeapStatistics().heap_size_limit / 1048576);
+    this.log('memory: the service is holding ' + mb + ' MB of ' + limit + ' MB. ' +
+             (mb > limit * 0.7 ? 'Close to the ceiling - it stops dead when it gets there.'
+                               : 'Normal.'), mb > limit * 0.7 ? 'warn' : 'info');
+  }
+
   tail(n){ return this.ring.slice(-(n || 200)); }
 
   start(){
@@ -154,6 +181,9 @@ class Puller extends EventEmitter {
         '/OrdersNode:' + q((n.orders || {}).key), '/OrdersLabel:' + q((n.orders || {}).label), '/OrdersExpand:' + ((n.orders || {}).expand || []).join(','), '/OrdersParent:' + q((n.orders || {}).parent),
         '/WtNode:' + q((n.wt || {}).key), '/WtLabel:' + q((n.wt || {}).label), '/WtExpand:' + ((n.wt || {}).expand || []).join(','), '/WtParent:' + q((n.wt || {}).parent),
         '/WtBackDays:' + q(this.wtDays != null ? this.wtDays : (p.wtBackDays == null ? 3 : p.wtBackDays)),
+        /* never passed before, so the driver used its own 25,000 and no
+           setting on this machine could move it */
+        '/WtMaxRows:' + q(p.wtMaxRows == null ? 25000 : p.wtMaxRows),
         '/BinPatterns:' + (p.binPatterns || []).join(','),
         /* a fresh SAP session on a schedule, and at once after SAP said it
            had no memory left, which is what used to end the pull overnight */
@@ -271,15 +301,36 @@ class Puller extends EventEmitter {
     const over = {
       SapDelFile: d.delFile || 'SAP Deliveries.TXT',
       SapPgiFile: d.pgiFile || 'SAP PGI.TXT',
-      DelVariant: d.variant == null ? 'ARDEN_OPEN_DEL' : d.variant
+      DelVariant: d.variant == null ? 'ARDEN_OPEN_DEL' : d.variant,
+      /* The same screen, a different saved selection: open deliveries in one,
+         what has already gone out in the other. */
+      PgiVariant: d.pgiVariant == null ? 'ARDENMASTERPGI' : d.pgiVariant
     };
     this.log('pulling the delivery value off ECC (' + over.SapDelFile + ', ' + over.SapPgiFile + ')');
     this.runOnce('del', over, Math.max(60, +d.timeoutSec || 420) * 1000)
       .then(r => {
         this.delBusy = false;
+        this.delOk = !!(r && r.ok);
         if(r.ok) this.log('ECC delivery value pulled');
-        else this.log('the ECC delivery pull did not run: ' + (r.error || 'code ' + r.code) +
-                      '. The board is unaffected; dollars simply stay as they were.', 'warn');
+        else{
+          this.log('the ECC delivery pull did not run: ' + (r.error || 'code ' + r.code) +
+                   '. The board is unaffected; dollars simply stay as they were.', 'warn');
+          /* Almost always this is nobody being signed in to ECC, which is a
+             different Okta tile from the one the board uses. EWM can be
+             perfectly healthy while that is true, so SAP recovery - which
+             only runs when EWM has gone quiet - will never notice. Ask for
+             the tile here instead, at most once an hour, because opening a
+             browser every half hour on the host PC would be its own fault. */
+          const now = Date.now();
+          if(!this.eccAskedAt || now - this.eccAskedAt > 3600000){
+            this.eccAskedAt = now;
+            /* an event, not a reach across the app: the puller is handed a
+               config and a log and nothing else, and `this.app` was never
+               one of them - it threw here on every failed delivery pull,
+               so the automatic sign-in has never once run. */
+            this.emit('eccsignin', 'the delivery pull found no ECC session');
+          }
+        }
         this.emit('status');
       })
       .catch(e => { this.delBusy = false; this.log('ECC delivery pull: ' + e.message, 'warn'); });
@@ -338,6 +389,7 @@ class Puller extends EventEmitter {
       if(gone && !this.sapGone) this.emit('sapdown', { code, error: this.st.lastError });
       this.sapGone = gone;
       this.writeLegacyFiles();
+      this.noteMemory();
       this.emit('status');
       this.emit('cycle', ok);
       /* The ECC pull rides behind a good cycle rather than beside it:
@@ -345,7 +397,10 @@ class Puller extends EventEmitter {
          come first. Off unless somebody turns it on, and on its own
          clock, because a dollar figure does not need to be half a minute
          fresh. */
-      if(ok) this.maybeDeliveries();
+      /* Taken out of the cycle on 5 Nov 2026: the packer page counts lines
+         off the warehouse task export, so nothing on these boards needs the
+         ECC delivery value any more. maybeDeliveries() is kept for a manual
+         run and does nothing unless pull.deliveries.enabled is set. */
       // SAP down: back off a little; otherwise the normal interval
       const wait = ok ? Math.max(5, p.intervalSec || 30) * 1000 : (code === 2 || code === 3 ? 15000 : 20000);
       this.schedule(wait);

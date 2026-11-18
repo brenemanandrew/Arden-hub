@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Staging Lane Health - Data</title>
+<title>Arden DC Dashboard - Data</title>
 <link rel="stylesheet" href="/web/board2.css">
 <style>
   .lanes td:first-child{ font-weight:700; }
@@ -21,6 +21,7 @@
     <div class="dl"><div><div class="n">HU staging export</div><div class="m" id="mStage">the full SAP handling unit report</div></div><a class="btn primary" href="/api/export/staging.csv">CSV</a><a class="btn" href="/api/export/staging.json">JSON</a><a class="btn" id="xStage" href="/files/HU STAGING.XLSX">Original XLSX</a></div>
     <div class="dl"><div><div class="n">Orders export</div><div class="m" id="mOrders">the open orders report with picking status</div></div><a class="btn primary" href="/api/export/orders.csv">CSV</a><a class="btn" href="/api/export/orders.json">JSON</a><a class="btn" id="xOrders" href="/files/Orders.XLSX">Original XLSX</a></div>
     <div class="dl"><div><div class="n">Warehouse task export</div><div class="m" id="mWh">pick tasks with confirmation times</div></div><a class="btn primary" href="/api/export/whtask.csv">CSV</a><a class="btn" href="/api/export/whtask.json">JSON</a><a class="btn" id="xWh" href="/files/WHTask.XLSX">Original XLSX</a></div>
+    <div class="dl"><div><div class="n">Packer performance</div><div class="m">one row per packer per shift: lines, lines per hour, cartons, pieces, benches (last 14 days)</div></div><a class="btn primary" href="/api/export/packers.csv">CSV</a><a class="btn" href="/api/export/packers.json">JSON</a><span></span></div>
     <div class="dl"><div><div class="n">Dwell log</div><div class="m" id="mDwell">every tote that left a lane: when it was staged, when it cleared, minutes in staging</div></div><a class="btn primary" href="/api/export/dwell.csv">CSV</a><a class="btn" href="/api/export/dwell.json">JSON</a><span></span></div>
     <div class="dl"><div><div class="n">Lane usage</div><div class="m">share of refreshes each lane held a tote</div></div><a class="btn primary" href="/api/export/usage.csv">CSV</a><a class="btn" href="/api/export/usage.json">JSON</a><span></span></div>
   </div>

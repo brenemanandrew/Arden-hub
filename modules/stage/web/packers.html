@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arden DC Dashboard - Packer performance</title>
+<link rel="stylesheet" href="/web/board2.css">
+<style>
+  /* The classes of work arriving at a bench: the validated categorical
+     order the picker page uses, with grey for "nothing out of it yet". */
+  :root{ --c-heavy:#eb6834; --c-multi:#2a78d6; --c-single:#1baf7a; --c-carton:#4a3aa7; --c-waiting:#898781; }
+  body.dark{ --c-heavy:#d95926; --c-multi:#3987e5; --c-single:#199e70; --c-carton:#9085e9; --c-waiting:#898781; }
+
+  .controls{ display:flex; flex-wrap:wrap; gap:10px 18px; align-items:flex-end; margin:14px 0 4px; }
+  .ctl{ display:flex; flex-direction:column; gap:4px; }
+  .ctl-h{ font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-2); }
+  .seg{ display:inline-flex; border:1px solid var(--axis); border-radius:6px; overflow:hidden; }
+  .seg button{ font:inherit; font-size:13px; font-weight:700; border:none; background:var(--tile); color:var(--ink-2); padding:6px 12px; cursor:pointer; }
+  .seg button + button{ border-left:1px solid var(--axis); }
+  .seg button.on{ background:var(--amber); color:#000; }
+  select.dd, input.dd{ font:inherit; font-size:13px; font-weight:700; border:1px solid var(--axis); border-radius:6px; background:var(--tile); color:var(--ink); padding:6px 8px; }
+  #count{ font-size:13px; color:var(--muted); align-self:center; }
+
+  /* row flow on purpose: the shared .tiles rule flows new tiles into new
+     columns, which marched eight of them off the right of the page */
+  .kpis{ grid-auto-flow:row; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; margin-top:10px; }
+  .kpis .tile{ padding:8px 12px 7px; }
+  .kpis .tile .lab{ font-size:12px; }
+  .kpis .tile .val{ font-size:30px; color:var(--ink); line-height:1.1; }
+  .kpis .tile .val small{ font-size:13px; margin-left:4px; }
+  .kpis .tile .sub{ font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  @media (max-width:900px){ .kpis{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+
+  /* the packer card takes the width; the hour profile and the stations
+     stack beside it, so one screen holds the four questions */
+  .two{ display:grid; grid-template-columns:minmax(0,5fr) minmax(0,3fr); gap:10px; margin-top:10px; align-items:start; }
+  .two > .card, .two > .col{ min-width:0; }
+  .col{ display:grid; gap:10px; }
+  .full{ margin-top:10px; }
+  .card{ padding:10px 12px; }
+  .card h2{ margin-bottom:6px; }
+  .controls{ margin:10px 0 0; }
+  .card h2 .more{ font-weight:600; letter-spacing:0; text-transform:none; color:var(--ink-2); font-size:12px; }
+  .note{ background:var(--tile); border:1px solid var(--ring); border-left:4px solid var(--amber); padding:8px 12px; font-size:13px; color:var(--ink-2); margin-top:12px; border-radius:0 6px 6px 0; }
+
+  /* leaderboard */
+  .lb{ display:flex; flex-direction:column; gap:5px; }
+  .lb-row{ display:grid; grid-template-columns:24px 160px 1fr 80px; align-items:center; gap:8px; cursor:pointer; padding:2px 4px; border-radius:4px; }
+  .lb-row:hover, .lb-row.sel{ background:var(--blue-soft); }
+  .lb-rank{ color:var(--muted); font-size:12px; text-align:right; font-variant-numeric:tabular-nums; }
+  .lb-name{ font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lb-name small{ color:var(--muted); font-weight:500; margin-left:6px; font-size:12px; }
+  .lb-track{ position:relative; height:14px; background:var(--plane); border-radius:2px; }
+  .lb-track span{ position:absolute; left:0; top:0; bottom:0; background:var(--amber); border-radius:0 3px 3px 0; }
+  .lb-track i{ position:absolute; top:-3px; bottom:-3px; width:0; border-left:2px dashed var(--axis); }
+  .lb-val{ font-weight:800; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .lb-val small{ color:var(--muted); font-weight:500; font-size:12px; margin-left:3px; }
+  .legend{ display:flex; gap:14px; align-items:center; font-size:12px; color:var(--ink-2); margin-top:8px; flex-wrap:wrap; }
+  .legend .sw{ display:inline-block; width:14px; height:10px; background:var(--amber); vertical-align:middle; margin-right:5px; border-radius:2px; }
+  .legend .sw.med{ height:0; border-top:2px dashed var(--axis); background:none; }
+  .legend .sw.ctx{ background:var(--axis); }
+
+  /* hour chart */
+  .hours-wrap{ padding-bottom:18px; }
+  .hours{ display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:3px; align-items:end; height:92px; padding-top:14px; }
+  .hours .col{ position:relative; height:100%; display:flex; flex-direction:column; justify-content:flex-end; min-width:0; }
+  .hours .col b{ display:block; background:var(--amber); border-radius:3px 3px 0 0; min-height:1px; position:relative; }
+  .hours .col b.ctx{ background:var(--axis); position:absolute; left:0; right:0; bottom:0; z-index:0; }
+  .hours .col b.fg{ z-index:1; }
+  .hours .col .n{ position:absolute; top:-14px; left:0; right:0; text-align:center; font-size:11px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+  .hours .col .h{ position:absolute; bottom:-16px; left:0; right:0; text-align:center; font-size:11px; color:var(--muted); }
+
+  /* inflow: one stacked bar per bench */
+  .flow{ display:flex; flex-direction:column; gap:4px; margin-top:2px; }
+  .flow-row{ display:grid; grid-template-columns:46px 1fr 96px; align-items:center; gap:8px; }
+  .flow-row .bn{ font-weight:800; font-size:13px; }
+  .flow-row .bn small{ display:block; font-weight:500; font-size:10px; color:var(--muted); }
+  .flow-bar{ display:flex; height:18px; border-radius:3px; overflow:hidden; background:var(--plane); }
+  .flow-bar i{ display:flex; align-items:center; justify-content:center; height:100%; min-width:0; border-right:2px solid var(--surface); font-size:11px; font-weight:800; color:#fff; overflow:hidden; white-space:nowrap; }
+  .flow-bar i:last-child{ border-right:none; }
+  .flow-bar i.heavy{ background:var(--c-heavy); } .flow-bar i.multi{ background:var(--c-multi); } .flow-bar i.single{ background:var(--c-single); }
+  .flow-bar i.carton{ background:var(--c-carton); } .flow-bar i.waiting{ background:var(--c-waiting); }
+  .flow-bar i b{ background:rgba(0,0,0,.28); padding:1px 4px; border-radius:3px; }
+  .flow-row .fv{ text-align:right; font-variant-numeric:tabular-nums; font-size:11px; color:var(--muted); line-height:1.25; }
+  .flow-row .fv b{ font-size:13px; color:var(--ink); }
+  .flow-legend{ display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:8px; font-size:11px; color:var(--ink-2); }
+  .flow-legend .k{ display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:-2px; margin-right:5px; }
+  .flow-legend b{ color:var(--ink); }
+
+  /* productive time: the picker page's bands */
+  .prod.good{ color:var(--open-ink); font-weight:800; } .prod.low{ color:var(--crit); font-weight:800; }
+  /* activity strip: the same drawing as the picker page - pale band is
+     time credited as working, orange bands are breaks, hatched is closed */
+  .act{ margin-top:10px; }
+  .act-row{ display:grid; grid-template-columns:150px 1fr 110px; align-items:center; gap:10px; margin:4px 0; font-size:13px; }
+  .act-row .al{ color:var(--ink-2); font-weight:700; }
+  .act-row .ar{ text-align:right; font-variant-numeric:tabular-nums; }
+  .strip{ position:relative; height:22px; background:var(--hair); border-radius:4px; }
+  .strip i{ position:absolute; top:0; bottom:0; background:var(--blue); border-radius:3px; min-width:2px; z-index:1; }
+  .strip i.brk{ background:rgba(240,180,0,.28); border-left:2px dotted var(--warn); border-right:2px dotted var(--warn); border-radius:0; min-width:0; box-sizing:border-box; z-index:0; }
+  .strip i.gap{ background:repeating-linear-gradient(135deg, var(--ink) 0 2px, transparent 2px 5px); opacity:.35; border-radius:0; min-width:0; z-index:0; }
+  .strip i.pk{ top:auto; bottom:0; height:55%; background:var(--ink); opacity:.62; border-radius:1px; min-width:1px; z-index:3; }
+  .actaxis{ position:relative; height:14px; font-size:10px; color:var(--muted); }
+  .actaxis span{ position:absolute; transform:translateX(-50%); }
+  /* the Rate + activity view of the packer card: lines an hour in each
+     hour over the strip of when they were packing, the picker page's
+     drawing. The dotted line is the shift's median packer. */
+  .lb-row.act{ grid-template-columns:24px 150px 1fr 118px; align-items:stretch; }
+  .lb-row.act .strip{ height:12px; }
+  .lb-row.act{ padding:1px 4px; }
+  .lb-row.axis{ cursor:default; align-items:center; }
+  .lb-row.axis:hover{ background:none; }
+  .hyb{ display:flex; flex-direction:column; gap:2px; }
+  .rateband{ position:relative; height:28px; background:var(--hair); border-radius:4px; overflow:hidden; }
+  .rateband i{ position:absolute; top:0; bottom:0; }
+  .rateband i.rb{ top:auto; bottom:0; background:var(--ink-2); opacity:.75; border-radius:2px 2px 0 0; z-index:1; }
+  .rateband i.rb.over{ background:var(--good); opacity:.9; } .rateband i.rb.under{ background:var(--crit); opacity:.85; } .rateband i.rb.near{ background:var(--ink-2); }
+  .rateband b.tl{ position:absolute; left:0; right:0; border-top:2px dotted var(--ink); opacity:.8; z-index:2; }
+  .rateband i.brk{ background:rgba(240,180,0,.28); border-left:2px dotted var(--warn); border-right:2px dotted var(--warn); border-radius:0; min-width:0; box-sizing:border-box; z-index:0; }
+  .rateband i.gap{ background:repeating-linear-gradient(135deg, var(--ink) 0 2px, transparent 2px 5px); opacity:.35; border-radius:0; min-width:0; }
+  .lb-val .sub{ display:block; font-size:11px; font-weight:500; color:var(--muted); }
+  .lb-row.act .lb-val{ display:flex; flex-direction:column; justify-content:center; }
+  body.tv .lb-row.act{ grid-template-columns:34px 240px 1fr 170px; } body.tv .lb-row.act .strip{ height:20px; } body.tv .rateband{ height:44px; }
+
+  /* benches */
+  .bench{ display:grid; grid-template-columns:52px 1fr 60px; align-items:center; gap:8px; padding:2px 0; font-size:14px; }
+  .bench .track{ height:10px; background:var(--plane); border-radius:2px; position:relative; }
+  .bench .track span{ position:absolute; left:0; top:0; bottom:0; background:var(--amber); border-radius:0 3px 3px 0; }
+  .bench .who{ color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bench .val{ text-align:right; font-variant-numeric:tabular-nums; font-weight:700; }
+
+  /* table */
+  table{ width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+  th, td{ padding:5px 7px; border-bottom:1px solid var(--hair); text-align:right; white-space:nowrap; }
+  th{ color:var(--muted); font-weight:700; font-size:12px; letter-spacing:.06em; text-transform:uppercase; cursor:pointer; user-select:none; position:sticky; top:0; background:var(--tile); }
+  th.on{ color:var(--ink); }
+  th.l, td.l{ text-align:left; }
+  tr.pk-row{ cursor:pointer; }
+  tr.pk-row:hover, tr.pk-row.sel{ background:var(--blue-soft); }
+  td.muted{ color:var(--muted); }
+  .tbl-wrap{ max-height:520px; overflow:auto; }
+
+  /* detail */
+  #detail .head{ display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:6px; }
+  #detail .head b{ font-size:22px; }
+  #detail .head span{ color:var(--ink-2); }
+  #detail .close{ margin-left:auto; }
+  .btn{ font:inherit; font-size:13px; font-weight:700; border:1px solid var(--axis); border-radius:6px; background:var(--tile); color:var(--ink); padding:5px 10px; cursor:pointer; text-decoration:none; }
+  .btn:hover{ border-color:var(--amber); }
+  .btn.on{ background:var(--amber); color:#000; border-color:var(--amber); }
+  .chips{ display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+  .chip{ background:var(--plane); border:1px solid var(--hair); border-radius:12px; padding:2px 9px; font-size:12px; color:var(--ink-2); }
+  .chip b{ color:var(--ink); }
+
+  #tip{ position:fixed; z-index:50; pointer-events:none; background:#111; color:#fff; border:1px solid #444; border-radius:4px; padding:6px 9px; font-size:13px; display:none; max-width:300px; box-shadow:0 4px 14px rgba(0,0,0,.4); }
+  #tip b{ color:var(--amber); }
+  .foot{ color:var(--muted); font-size:12px; line-height:1.5; margin-top:16px; }
+  .foot b{ color:var(--ink-2); }
+  #empty{ padding:40px 18px; color:var(--muted); font-size:16px; text-align:center; }
+
+  /* TV mode: the leaderboard and the inflow fill the screen */
+  body.tv .controls, body.tv #cardTable, body.tv #cardBench, body.tv .foot, body.tv #cardHours, body.tv #detail{ display:none; }
+  body.tv .two{ grid-template-columns:1fr; }
+  body.tv .kpis .tile .val{ font-size:48px; }
+  body.tv .lb-row{ grid-template-columns:34px 260px 1fr 120px; font-size:24px; padding:4px 6px; }
+  body.tv .lb-track{ height:22px; } body.tv .lb-val{ font-size:26px; } body.tv .lb-rank{ font-size:16px; }
+  body.tv .flow-row{ grid-template-columns:70px 1fr 140px; font-size:18px; } body.tv .flow-bar{ height:32px; } body.tv .flow-bar i{ font-size:13px; }
+  @media (max-width:900px){ .two{ grid-template-columns:1fr; } .lb-row{ grid-template-columns:20px 110px 1fr 64px; } }
+  @media print{ .bar, .controls{ display:none; } .two{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="bar" data-page="packers" data-sub="Packer performance" data-tools="reset" data-feed></div>
+<main class="wrap" id="packMain">
+  <div class="controls">
+    <div class="ctl"><div class="ctl-h">Day</div><select class="dd" id="selDay"></select></div>
+    <div class="ctl"><div class="ctl-h">Shift</div><span class="seg" id="segShift"></span></div>
+    <div class="ctl"><div class="ctl-h">Bench</div><select class="dd" id="selBench"></select></div>
+    <div class="ctl"><div class="ctl-h">Rank by</div><span class="seg" id="segMetric">
+      <button data-m="rate" class="on">Lines / hr</button><button data-m="lines">Lines</button><button data-m="prod">Productive</button><button data-m="hybrid">Rate + activity</button><button data-m="cartons">Cartons</button><button data-m="pieces">Pieces</button></span></div>
+    <div class="ctl"><div class="ctl-h">Find</div><input class="dd" type="text" id="find" placeholder="packer" size="10"></div>
+    <div class="ctl"><div class="ctl-h">History</div><select class="dd" id="selRange"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option><option value="60">60 days</option></select></div>
+    <div class="ctl"><div class="ctl-h">&nbsp;</div><span style="display:flex;gap:6px"><button class="btn" id="tvBtn" title="Big leaderboard for a TV">TV</button><a class="btn" id="csvBtn" href="/api/export/packers.csv" title="One row per packer per shift">CSV</a></span></div>
+    <span id="count"></span>
+  </div>
+
+  <div id="empty" hidden></div>
+  <div id="notes"></div>
+  <section class="tiles kpis" id="tiles" data-mod="pk-tiles"></section>
+
+  <div class="two">
+    <section class="card" id="cardLb" data-mod="pk-lb">
+      <h2>Packers <span class="more" id="lbMore"></span></h2>
+      <div class="lb" id="lb"></div>
+      <div class="legend"><span><span class="sw"></span><span id="legMetric">lines per active hour</span></span><span><span class="sw med"></span>median packer</span><span id="legNote"></span></div>
+    </section>
+    <div class="col">
+      <section class="card" id="cardHours" data-mod="pk-hours">
+        <h2>Lines by hour <span class="more" id="hoursMore"></span></h2>
+        <div class="hours-wrap"><div class="hours" id="hours"></div></div>
+        <div class="legend"><span><span class="sw"></span><span id="legHours">floor</span></span><span id="legHoursCtx" hidden><span class="sw ctx"></span>floor, for scale</span></div>
+      </section>
+      <section class="card" id="cardFlow" data-mod="pk-flow">
+        <h2>Pack stations <span class="more" id="flowMore"></span></h2>
+        <div class="flow" id="flow"></div>
+        <div class="flow-legend" id="flowLegend"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="card full" id="detail" data-mod="pk-detail" hidden></section>
+
+  <section class="card full" id="cardTable" data-mod="pk-table">
+    <h2>Every number <span class="more">click a column to sort, a row for detail</span></h2>
+    <div class="tbl-wrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+  </section>
+  <div class="foot" id="foot"></div>
+</main>
+<div id="tip"></div>
+<script src="/web/theme.js"></script>
+<script src="/web/board2.js"></script>
+<script>
+(function(){
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const n0 = n => (n == null || !isFinite(n)) ? '-' : Math.round(n).toLocaleString();
+  const n1 = n => (n == null || !isFinite(n)) ? '-' : (Math.round(n * 10) / 10).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const clock = ms => { if(!ms) return ''; const d = new Date(ms); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+  const hourLab = h => { h = +h; return h === 0 ? '12a' : h < 12 ? h + 'a' : h === 12 ? '12p' : (h - 12) + 'p'; };
+  const dayLab = k => { const d = new Date(k + 'T12:00:00'); return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); };
+  const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '-';
+  const CLASSES = [
+    ['heavy', 'Heavy, 200 lb and over', 'truck pack work: the unit itself weighs 200 lb or more'],
+    ['multi', 'Multi-line tote', 'two or more products came out of it into one box'],
+    ['single', 'Single-line tote', 'one product in it'],
+    ['carton', 'Pre-packed carton or pallet', 'arrived as a carton or pallet rather than a tote'],
+    ['waiting', 'Not unpacked yet', 'landed on the bench, nothing taken out of it so far']
+  ];
+
+  let model = null, timer = null;
+  const state = { day: 'all', shift: 'all', bench: 'all', metric: 'rate', find: '', sort: 'rate', dir: -1, sel: null, range: 14, pickedDay: false };
+  try{ Object.assign(state, JSON.parse(localStorage.getItem('slh-packers') || '{}')); }catch(e){}
+  state.sel = null; state.pickedDay = false;
+  const remember = () => { try{ localStorage.setItem('slh-packers', JSON.stringify({ metric: state.metric, sort: state.sort, dir: state.dir, range: state.range })); }catch(e){} };
+  $('selRange').value = String(state.range);
+
+  /* ---------- tooltip ---------- */
+  const tip = $('tip');
+  function moveTip(e){ const w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if(x + w > innerWidth - 8) x = e.clientX - w - 10; if(y + h > innerHeight - 8) y = e.clientY - h - 10; tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
+  function hideTip(){ tip.style.display = 'none'; }
+  function wireTips(root){
+    root.querySelectorAll('[data-tip]').forEach(el => {
+      el.addEventListener('mouseenter', e => { tip.innerHTML = el.getAttribute('data-tip'); tip.style.display = 'block'; moveTip(e); });
+      el.addEventListener('mousemove', moveTip);
+      el.addEventListener('mouseleave', hideTip);
+    });
+  }
+
+  /* ---------- selection ---------- */
+  function shiftsInView(){
+    if(!model) return [];
+    return Object.values(model.shifts).filter(S => (state.day === 'all' || S.day === state.day) && (state.shift === 'all' || S.name === state.shift)).sort((a, b) => a.key < b.key ? -1 : 1);
+  }
+  function blank(){ return { lines: 0, scans: 0, pieces: 0, cartons: 0, pallets: 0, out: 0, lb: 0, vol: 0, delivLines: 0, orders: 0, traced: 0, known: 0, hours: 0, first: 0, last: 0, benches: {}, hr: {}, shifts: 0, lane: { truck: 0, parcel: 0 }, moves: 0, worth: 0, acts: [] }; }
+  const DAYH = S => (S && S.dayHours > 0) ? S.dayHours : ((model && model.options && model.options.shiftHours) || 6.5);
+  const FLOOR = () => (model && model.options && model.options.prodFloor != null) ? model.options.prodFloor : 75;
+  /* productive time: active hours against what the shifts were worth, held at 100 */
+  const prodOf = p => p.worth > 0 ? Math.min(100, Math.round(100 * p.hours / p.worth)) : null;
+  const prodClass = v => v == null ? '' : v >= FLOOR() ? 'good' : 'low';
+  function packersInView(){
+    const by = {};
+    for(const S of shiftsInView()) for(const who in S.packers){
+      const P = S.packers[who];
+      if(state.bench !== 'all' && !P.benches[state.bench]) continue;
+      const W = by[who] || (by[who] = blank());
+      W.shifts++;
+      W.worth += DAYH(S);
+      W.acts.push({ key: S.key, day: S.day, name: S.name, shape: S.shape || null, windows: P.windows || null, hours: P.hours || 0, lines: P.lines, first: P.first, last: P.last });
+      W.hrActive = W.hrActive || {};
+      for(const h in (P.hrActive || {})) W.hrActive[h] = (W.hrActive[h] || 0) + P.hrActive[h];
+      ['lines', 'scans', 'pieces', 'cartons', 'pallets', 'out', 'lb', 'vol', 'delivLines', 'orders', 'traced', 'known', 'hours', 'moves'].forEach(k => { W[k] += P[k] || 0; });
+      W.lane.truck += (P.lane || {}).truck || 0; W.lane.parcel += (P.lane || {}).parcel || 0;
+      for(const b in P.benches) W.benches[b] = (W.benches[b] || 0) + P.benches[b];
+      for(const h in P.hr) W.hr[h] = (W.hr[h] || 0) + P.hr[h];
+      if(!W.first || P.first < W.first) W.first = P.first;
+      if(P.last > W.last) W.last = P.last;
+    }
+    const list = Object.keys(by).map(who => Object.assign(by[who], { who, rate: by[who].hours > 0 ? by[who].lines / Math.max(0.25, by[who].hours) : 0 }));
+    list.forEach(p => { p.prod = prodOf(p); });
+    const f = state.find.trim().toUpperCase();
+    return f ? list.filter(p => p.who.indexOf(f) >= 0) : list;
+  }
+  const METRIC = { rate: { lab: 'lines / hr', fmt: n1, long: 'lines per active hour' }, lines: { lab: 'lines', fmt: n0, long: 'pack lines' }, prod: { lab: 'productive time', fmt: v => v == null ? '-' : v + '%', long: 'productive time: active hours as a share of the shift' }, hybrid: { lab: 'rate + activity', fmt: n1, long: 'lines an hour through the shift, over when they were packing' }, cartons: { lab: 'cartons', fmt: n0, long: 'cartons packed into' }, pieces: { lab: 'pieces', fmt: n0, long: 'pieces packed' } };
+  if(!METRIC[state.metric]) state.metric = 'rate';
+
+  /* ---------- controls ---------- */
+  function buildControls(){
+    const days = Array.from(new Set(Object.values(model.shifts).map(S => S.day))).sort();
+    $('selDay').innerHTML = '<option value="all">All days (' + days.length + ')</option>' + days.slice().reverse().map(d => '<option value="' + d + '"' + (state.day === d ? ' selected' : '') + '>' + dayLab(d) + '</option>').join('');
+    if(days.indexOf(state.day) < 0) state.day = 'all';
+    const names = Array.from(new Set(Object.values(model.shifts).map(S => S.name)));
+    const order = ['1st', '2nd', 'Weekend', 'Day', 'Off'];
+    names.sort((a, b) => (order.indexOf(a) < 0 ? 9 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 9 : order.indexOf(b)));
+    $('segShift').innerHTML = '<button data-s="all">All</button>' + names.map(n => '<button data-s="' + esc(n) + '">' + esc(n) + '</button>').join('');
+    if(names.indexOf(state.shift) < 0) state.shift = 'all';
+    $('segShift').querySelectorAll('button').forEach(b => { b.onclick = () => { state.shift = b.dataset.s; state.sel = null; render(); }; });
+    const benches = Object.keys(model.benches).sort();
+    $('selBench').innerHTML = '<option value="all">All benches</option>' + benches.map(b => '<option value="' + b + '"' + (state.bench === b ? ' selected' : '') + '>' + b + ' (' + model.benches[b].lines + ')</option>').join('');
+    if(benches.indexOf(state.bench) < 0) state.bench = 'all';
+  }
+  $('selDay').onchange = () => { state.day = $('selDay').value; state.pickedDay = true; state.sel = null; render(); };
+  $('selBench').onchange = () => { state.bench = $('selBench').value; render(); };
+  $('segMetric').querySelectorAll('button').forEach(b => { b.onclick = () => { state.metric = b.dataset.m; state.sort = b.dataset.m === 'hybrid' ? 'rate' : b.dataset.m; state.dir = -1; remember(); render(); }; });
+  $('find').oninput = () => { state.find = $('find').value; render(); };
+  $('selRange').onchange = () => { state.range = +$('selRange').value; remember(); $('csvBtn').href = '/api/export/packers.csv?days=' + state.range; load(); };
+  $('tvBtn').onclick = () => { document.body.classList.toggle('tv'); $('tvBtn').classList.toggle('on'); };
+
+  /* ---------- render ---------- */
+  function render(){
+    if(!model) return;
+    hideTip();
+    $('segShift').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === state.shift));
+    $('segMetric').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === state.metric));
+    const shifts = shiftsInView();
+    const people = packersInView();
+    $('count').textContent = people.length + ' packer' + (people.length === 1 ? '' : 's') + ' · ' + shifts.length + ' shift' + (shifts.length === 1 ? '' : 's') + ' · ' + (state.day === 'all' ? 'all days on file' : dayLab(state.day));
+
+    const T = blank();
+    people.forEach(p => { ['lines', 'scans', 'pieces', 'cartons', 'out', 'hours', 'delivLines', 'orders', 'known', 'worth'].forEach(k => { T[k] += p[k]; }); });
+    const floorProd = prodOf(T);
+    const rates = people.filter(p => p.hours >= 0.5).map(p => p.rate).sort((a, b) => a - b);
+    const median = rates.length ? rates[rates.length >> 1] : 0;
+    const floorRate = T.hours > 0 ? T.lines / T.hours : 0;
+    const inflow = { units: 0, lb: 0, by: {} };
+    shifts.forEach(S => { for(const b in (S.inflow || {})){ if(state.bench !== 'all' && b !== state.bench) continue; const I = S.inflow[b]; inflow.units += I.units; inflow.lb += I.lb; for(const c in I.by) inflow.by[c] = (inflow.by[c] || 0) + I.by[c]; } });
+    /* data-mod on every tile: the shared stylesheet hides a tiles row that
+       has nothing dockable in it, and it makes each one dockable like every
+       other card */
+    let tileN = 0;
+    const tile = (lab, val, sub, tipHtml) => '<div class="tile" data-mod="pk-tile-' + (++tileN) + '"' + (tipHtml ? ' data-tip="' + esc(tipHtml) + '"' : '') + '><div class="lab">' + lab + '</div><div class="val">' + val + '</div><div class="sub">' + (sub || '&nbsp;') + '</div></div>';
+    /* four tiles: what was packed, how fast, how much of the shift, and
+       what moved through the benches */
+    $('tiles').innerHTML =
+      tile('Lines packed', n0(T.lines), n0(T.pieces) + ' pieces · ' + n0(T.cartons) + ' cartons · ' + n0(T.orders) + ' orders traced (' + pct(T.known, T.lines) + ')', 'A line is one product packed into one carton; a product split across two scans into the same carton is one line. Orders can only be traced for lines whose pick tote was picked inside the export window.') +
+      tile('Lines / hour', n1(floorRate), 'median packer ' + n1(median) + '/hr · ' + n0(people.length) + ' packer' + (people.length === 1 ? '' : 's') + ' · ' + (state.shift === 'all' ? shifts.length + ' shift' + (shifts.length === 1 ? '' : 's') : state.shift + ' shift'), 'Lines divided by active hours, everyone together. The median is the middle packer among people with at least half an hour of activity.') +
+      tile('Productive time', (floorProd == null ? '-' : '<span class="prod ' + prodClass(floorProd) + '">' + floorProd + '%</span>'), n1(T.hours) + ' active of ' + n1(T.worth) + ' h · floor ' + FLOOR() + '%', 'Active hours across everyone, against ' + n1(DAYH(shifts[0])) + ' h a shift each. The picker page\'s measure: every confirmation counts as working for the next ' + (model.options.windowMin || 30) + ' minutes, breaks and closed time taken out, held at 100%.') +
+      tile('Through the benches', n0(inflow.units) + '<small>in</small>', n0(T.out) + ' units out to loading · ' + n0(inflow.lb) + ' ' + esc(String(model.units.lb || 'lb').toLowerCase()) + ' arrived', 'Units in: totes, cartons and pallets moved onto a pack bench from elsewhere. Units out: the ZLOD move from a bench to LOADING.');
+    wireTips($('tiles'));
+
+    const notes = (model.notes || []).slice();
+    $('notes').innerHTML = notes.map(n => '<div class="note">' + esc(n) + '</div>').join('');
+
+    /* leaderboard, or the activity picture in its place */
+    const m = METRIC[state.metric];
+    if(state.metric === 'hybrid'){
+      drawHybrid(people, shifts, median);
+      drawHours(people); drawFlow(shifts); drawTable(people); drawDetail(people); drawFoot();
+      return;
+    }
+    const short = p => state.metric === 'rate' && p.hours < 1;
+    const val = p => (p[state.metric] == null ? 0 : p[state.metric]);
+    const ranked = people.slice().sort((a, b) => (short(a) - short(b)) || val(b) - val(a) || b.lines - a.lines);
+    const max = state.metric === 'prod' ? 100 : Math.max.apply(null, ranked.map(val).concat([0.0001]));
+    const medVal = state.metric === 'rate' ? median : state.metric === 'prod' ? FLOOR() : (function(){ const v = ranked.map(val).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; }());
+    $('legMetric').textContent = m.long;
+    $('lbMore').textContent = 'ranked by ' + m.lab;
+    $('legNote').textContent = state.metric === 'rate' ? '· lines in grey · under an hour of activity ranks last' : state.metric === 'prod' ? '· active hours in grey · the dashed line is the ' + FLOOR() + '% floor' : '';
+    $('lb').innerHTML = ranked.map((p, i) => {
+      const w = Math.max(0.5, 100 * val(p) / max);
+      const tipHtml = '<b>' + esc(p.who) + '</b><br>' + n0(p.lines) + ' lines in ' + n1(p.hours) + ' active h = ' + n1(p.rate) + '/hr<br>productive ' + (p.prod == null ? '-' : p.prod + '%') + ' of ' + n1(p.worth) + ' h<br>' + n0(p.cartons) + ' cartons · ' + n0(p.pieces) + ' pieces<br>' + Object.keys(p.benches).sort().join(', ') + '<br>' + clock(p.first) + ' – ' + clock(p.last) + (p.shifts > 1 ? ' · ' + p.shifts + ' shifts' : '');
+      return '<div class="lb-row' + (state.sel === p.who ? ' sel' : '') + '" data-who="' + esc(p.who) + '" data-tip="' + esc(tipHtml) + '">' +
+        '<div class="lb-rank">' + (i + 1) + '</div>' +
+        '<div class="lb-name">' + esc(p.who) + '<small>' + Object.keys(p.benches).sort().slice(0, 2).join(' ') + (short(p) ? ' · under 1 h' : '') + '</small></div>' +
+        '<div class="lb-track"><span style="width:' + w.toFixed(1) + '%"></span>' + (medVal > 0 ? '<i style="left:' + (100 * medVal / max).toFixed(1) + '%"></i>' : '') + '</div>' +
+        '<div class="lb-val' + (state.metric === 'prod' ? ' prod ' + prodClass(p.prod) : '') + '">' + m.fmt(p[state.metric]) + (state.metric === 'rate' ? '<small>' + n0(p.lines) + '</small>' : state.metric === 'prod' ? '<small>' + n1(p.hours) + ' h</small>' : '') + '</div></div>';
+    }).join('') || '<div class="hint">Nobody in this scope.</div>';
+    $('lb').querySelectorAll('.lb-row').forEach(r => { r.onclick = () => select(r.dataset.who); });
+    wireTips($('lb'));
+
+    drawHours(people);
+    drawFlow(shifts);
+    drawTable(people);
+    drawDetail(people);
+    drawFoot();
+  }
+
+  /* Rate on top, activity underneath, per person - the picker page's
+     drawing. The band is lines an hour in each clock hour, against the
+     dotted line of the shift's median packer (green at or above, red under
+     90% of it); the strip below is when they were packing: pale band is
+     credited time, dark ticks are scans, orange a break, hatched closed. */
+  function drawHybrid(people, shifts, median){
+    const names = Array.from(new Set(shifts.map(S => S.name)));
+    const shapes = shifts.map(S => S.shape).filter(Boolean);
+    if(!shapes.length){ $('lb').innerHTML = '<div class="hint">No activity on file for this scope.</div>'; return; }
+    const from = Math.floor(Math.min.apply(null, shapes.map(s => s.start)));
+    const to = Math.ceil(Math.max.apply(null, shapes.map(s => s.end)));
+    const span = Math.max(0.5, to - from);
+    const x = h => Math.max(0, Math.min(100, 100 * (h - from) / span));
+    /* breaks and closed time are drawn only when every shift in scope is
+       the same shift, so a 1st and a 2nd on one axis do not paint each
+       other's lunch */
+    let marks = '';
+    if(names.length === 1){
+      const sh = shapes[0];
+      marks = (sh.breaks || []).map(([a, b]) => '<i class="brk" style="left:' + x(a).toFixed(2) + '%;width:' + Math.max(0, x(b) - x(a)).toFixed(2) + '%" title="break ' + fmtH(a) + ' to ' + fmtH(b) + '"></i>').join('') +
+        (sh.blocked || []).filter(([a, b]) => !(sh.breaks || []).some(([c, d]) => c === a && d === b)).map(([a, b]) => { const w = x(b) - x(a); return w > 0.1 ? '<i class="gap" style="left:' + x(a).toFixed(2) + '%;width:' + w.toFixed(2) + '%" title="closed ' + fmtH(a) + ' to ' + fmtH(b) + '"></i>' : ''; }).join('');
+    }
+    const C = model.packLineCols || [], ix = Object.fromEntries(C.map((c, i) => [c, i]));
+    const keys = new Set(shifts.map(S => S.key));
+    const ticksBy = {};
+    (model.packLines || []).forEach(r => { if(!keys.has(r[ix.day] + ' ' + r[ix.shift])) return; const base = Date.UTC(+r[ix.day].slice(0, 4), +r[ix.day].slice(5, 7) - 1, +r[ix.day].slice(8, 10)); (ticksBy[r[ix.who]] = ticksBy[r[ix.who]] || []).push((r[ix.at] - base) / 3600000); });
+    const ranked = people.slice().sort((a, b) => b.rate - a.rate || b.lines - a.lines);
+    /* an hour label every hour on one shift, every other or third when
+       two shifts share the line, so the labels never pile up */
+    const step = span > 18 ? 3 : span > 11 ? 2 : 1;
+    const axis = (function(){ const t = []; for(let h = from; h <= to; h += step) t.push('<span style="left:' + x(h).toFixed(2) + '%">' + hourLab(((h % 24) + 24) % 24) + '</span>'); return '<div class="lb-row act axis"><div></div><div></div><div class="actaxis">' + t.join('') + '</div><div></div></div>'; }());
+    /* lines an hour in each clock hour: the lines that landed in it over
+       the minutes credited as working in it (at least six minutes) */
+    const rateOf = p => { const out = {}; for(const h in (p.hr || {})){ const a = (p.hrActive || {})[h] || 0; if(a >= 0.1) out[h] = p.hr[h] / a; } return out; };
+    const rates = ranked.map(rateOf);
+    let top = Math.max(1, median || 0);
+    rates.forEach(r => Object.keys(r).forEach(h => { if(r[h] > top) top = r[h]; }));
+    top *= 1.1;
+    const ref = median > 0 ? median : null;
+    const hourX = h => { /* a clock hour drawn where it falls on this axis, past midnight when the shift does */ const hh = (+h < from && +h + 24 <= to + 1) ? +h + 24 : +h; return [x(hh), x(hh + 1)]; };
+    $('lb').innerHTML = axis + ranked.map((p, i) => {
+      const n = Math.max(1, (p.acts || []).length);
+      const r = rates[i];
+      const bars = Object.keys(r).map(h => {
+        const [x1, x2] = hourX(h); const v = r[h];
+        const cls = ref ? (v >= ref ? 'over' : v >= ref * 0.9 ? 'near' : 'under') : '';
+        return '<i class="rb ' + cls + '" style="left:' + (x1 + 0.15).toFixed(2) + '%;width:' + Math.max(0.3, x2 - x1 - 0.3).toFixed(2) + '%;height:' + Math.min(100, v / top * 100).toFixed(1) + '%" title="' + hourLab(h) + ': ' + (Math.round(v * 10) / 10) + ' lines an hour' + (ref ? ' against the median ' + n1(ref) : '') + '"></i>';
+      }).join('');
+      const tl = ref ? '<b class="tl" style="bottom:' + Math.min(100, ref / top * 100).toFixed(1) + '%" title="the median packer: ' + n1(ref) + ' lines an hour"></b>' : '';
+      const wins = (p.acts || []).map(a => (a.windows || []).map(([w1, w2]) => '<i style="left:' + x(w1).toFixed(2) + '%;width:' + Math.max(0.3, x(w2) - x(w1)).toFixed(2) + '%;opacity:' + (n > 1 ? (0.25 + 0.75 / n).toFixed(2) : '1') + '" title="' + esc(dayLab(a.day)) + ' ' + fmtH(w1) + ' to ' + fmtH(w2) + ' credited as working"></i>').join('')).join('');
+      const pk = n === 1 ? (ticksBy[p.who] || []).map(h => '<i class="pk" style="left:' + x(h).toFixed(2) + '%;width:0.3%"></i>').join('') : '';
+      const tipHtml = '<b>' + esc(p.who) + '</b><br>' + n0(p.lines) + ' lines · ' + n1(p.rate) + '/hr against the median ' + n1(median) + '<br>' + n1(p.hours) + ' active h over ' + p.shifts + ' shift' + (p.shifts === 1 ? '' : 's') + ' · productive ' + (p.prod == null ? '-' : p.prod + '%') + '<br>' + clock(p.first) + ' – ' + clock(p.last);
+      return '<div class="lb-row act' + (state.sel === p.who ? ' sel' : '') + '" data-who="' + esc(p.who) + '" data-tip="' + esc(tipHtml) + '">' +
+        '<div class="lb-rank">' + (i + 1) + '</div>' +
+        '<div class="lb-name">' + esc(p.who) + '<small>' + Object.keys(p.benches).sort().slice(0, 2).join(' ') + '</small></div>' +
+        '<div class="hyb"><div class="rateband">' + marks + bars + tl + '</div><div class="strip">' + marks + wins + pk + '</div></div>' +
+        '<div class="lb-val">' + n1(p.rate) + '<small>/hr</small><span class="sub"><span class="prod ' + prodClass(p.prod) + '">' + (p.prod == null ? '-' : p.prod + '%') + '</span> productive · ' + n1(p.hours) + ' h</span></div></div>';
+    }).join('');
+    $('lb').querySelectorAll('.lb-row[data-who]').forEach(r => { r.onclick = () => select(r.dataset.who); });
+    wireTips($('lb'));
+    $('legMetric').textContent = 'lines an hour, each hour (green at or above the median, red under 90% of it) over when they were packing';
+    $('lbMore').textContent = 'rate + activity, fastest first';
+    $('legNote').textContent = (names.length === 1 ? '· orange = break, hatched = closed' : '') + (shifts.length > 1 ? ' · several shifts laid over each other' : '');
+  }
+
+
+  function drawHours(people){
+    const sel = state.sel ? people.find(p => p.who === state.sel) : null;
+    const floor = {};
+    people.forEach(p => { for(const h in p.hr) floor[h] = (floor[h] || 0) + p.hr[h]; });
+    const src = sel ? sel.hr : floor;
+    const hrs = Object.keys(floor).map(Number);
+    if(!hrs.length){ $('hours').innerHTML = ''; $('hoursMore').textContent = ''; return; }
+    const lo = Math.min.apply(null, hrs), hi = Math.max.apply(null, hrs);
+    let seq = [];
+    if(state.shift === '2nd' || (lo <= 1 && hi >= 20)){ for(let h = 16; h < 24; h++) seq.push(h); seq.push(0, 1); if(state.shift === 'all'){ seq = []; for(let h = 6; h < 24; h++) seq.push(h); seq.push(0, 1); } }
+    else { for(let h = lo; h <= hi; h++) seq.push(h); }
+    const fmax = Math.max.apply(null, seq.map(h => floor[h] || 0).concat([1]));
+    const smax = Math.max.apply(null, seq.map(h => src[h] || 0).concat([1]));
+    const scale = sel ? fmax : smax;
+    $('hours').innerHTML = seq.map(h => {
+      const v = src[h] || 0, f = floor[h] || 0;
+      return '<div class="col" data-tip="' + esc('<b>' + hourLab(h) + '</b> ' + (sel ? esc(sel.who) + ' ' + v + ' lines · floor ' + f : v + ' lines')) + '">' +
+        (sel ? '<b class="ctx" style="height:' + (100 * f / scale).toFixed(1) + '%"></b>' : '') +
+        '<b class="fg" style="height:' + (100 * v / scale).toFixed(1) + '%"></b><span class="n">' + (v || '') + '</span><span class="h">' + hourLab(h) + '</span></div>';
+    }).join('');
+    $('legHours').textContent = sel ? sel.who : 'floor';
+    $('legHoursCtx').hidden = !sel;
+    $('hoursMore').textContent = sel ? 'one packer against the floor' : 'every packer in scope';
+    wireTips($('hours'));
+  }
+
+  /* each bench: what landed on it, split by the kind of work, and what it
+     packed (lines) with who packed there */
+  function drawFlow(shifts){
+    const by = {};
+    const tot = { units: 0, by: {} };
+    shifts.forEach(S => {
+      for(const b in (S.inflow || {})){ if(state.bench !== 'all' && b !== state.bench) continue; const I = S.inflow[b]; const B = by[b] || (by[b] = { units: 0, lb: 0, products: 0, by: {}, lines: 0, people: {} }); B.units += I.units; B.lb += I.lb; B.products += I.products || 0; for(const c in I.by){ B.by[c] = (B.by[c] || 0) + I.by[c]; tot.by[c] = (tot.by[c] || 0) + I.by[c]; } tot.units += I.units; }
+      for(const b in (S.benches || {})){ if(state.bench !== 'all' && b !== state.bench) continue; const B = by[b] || (by[b] = { units: 0, lb: 0, products: 0, by: {}, lines: 0, people: {} }); B.lines += S.benches[b].lines; for(const w in S.benches[b].people) B.people[w] = (B.people[w] || 0) + S.benches[b].people[w]; }
+    });
+    const keys = Object.keys(by).sort((a, b) => (by[b].units - by[a].units) || (by[b].lines - by[a].lines));
+    const max = Math.max.apply(null, keys.map(k => by[k].units).concat([1]));
+    const haveClasses = CLASSES.some(c => c[0] !== 'waiting' && tot.by[c[0]] > 0);
+    $('flowMore').textContent = keys.length ? ('work in by kind' + (haveClasses ? '' : ' (units only)') + ', lines out, who was there') : '';
+    $('flow').innerHTML = keys.map(b => {
+      const B = by[b];
+      const ppl = Object.entries(B.people).sort((x, y) => y[1] - x[1]);
+      const segs = haveClasses ? CLASSES.filter(c => B.by[c[0]] > 0).map(c => {
+        const n = B.by[c[0]], share = n / B.units, w = 100 * n / max;
+        return '<i class="' + c[0] + '" style="width:' + w.toFixed(2) + '%" data-tip="' + esc('<b>' + b + ' · ' + c[1] + '</b><br>' + n + ' of ' + B.units + ' units (' + Math.round(100 * share) + '%)<br>' + c[2]) + '">' + (w >= 9 ? '<b>' + Math.round(100 * share) + '%</b>' : '') + '</i>';
+      }).join('') : (B.units ? '<i class="multi" style="width:' + (100 * B.units / max).toFixed(2) + '%" data-tip="' + esc('<b>' + b + '</b><br>' + B.units + ' units') + '"></i>' : '');
+      const who = ppl.slice(0, 2).map(x => x[0]).join(', ') + (ppl.length > 2 ? ' +' + (ppl.length - 2) : '');
+      return '<div class="flow-row" data-tip="' + esc('<b>' + b + '</b> · ' + (/^PK0[1-6]$/.test(b) ? 'truck' : 'parcel') + '<br>' + n0(B.units) + ' units in · ' + n0(B.lb) + ' ' + String(model.units.lb || 'lb').toLowerCase() + '<br>' + n0(B.lines) + ' lines out<br>' + (ppl.map(x => x[0] + ' ' + x[1]).join('<br>') || 'nobody packed here')) + '"><div class="bn">' + esc(b) + '<small>' + (/^PK0[1-6]$/.test(b) ? 'truck' : 'parcel') + '</small></div><div class="flow-bar">' + segs + '</div><div class="fv"><b>' + n0(B.units) + '</b> in · <b>' + n0(B.lines) + '</b> out<br>' + esc(who || '-') + '</div></div>';
+    }).join('') || '<div class="hint">No bench activity in this scope.</div>';
+    $('flowLegend').innerHTML = haveClasses ? CLASSES.filter(c => tot.by[c[0]] > 0).map(c => '<span><span class="k" style="background:var(--c-' + c[0] + ')"></span>' + esc(c[1]) + ' <b>' + n0(tot.by[c[0]]) + '</b> · ' + pct(tot.by[c[0]], tot.units) + '</span>').join('') : (keys.length ? '<span>Units arriving. The split by kind of work needs the unpack rows and unit weights, which this export does not carry.</span>' : '');
+    wireTips($('flow'));
+  }
+  function drawBenches(){ /* folded into the stations card */ }
+
+  const COLS = [
+    { k: 'who', l: 'Packer', left: true, f: v => esc(v) },
+    { k: 'lines', l: 'Lines', f: n0 },
+    { k: 'rate', l: 'Lines/hr', f: n1 },
+    { k: 'hours', l: 'Active h', f: n1 },
+    { k: 'prod', l: 'Productive', f: v => v == null ? '-' : '<span class="prod ' + prodClass(v) + '">' + v + '%</span>' },
+    { k: 'cartons', l: 'Cartons', f: n0 },
+    { k: 'out', l: 'To loading', f: n0 },
+    { k: 'pieces', l: 'Pieces', f: n0 },
+    { k: 'lb', l: 'Weight', f: n0 },
+    { k: 'scans', l: 'Scans', f: n0, muted: true },
+    { k: 'first', l: 'First', f: clock, muted: true },
+    { k: 'last', l: 'Last', f: clock, muted: true },
+    { k: 'bench', l: 'Benches', left: true, f: (v, p) => esc(Object.keys(p.benches).sort().join(' ')), muted: true },
+    { k: 'orders', l: 'Orders', f: (v, p) => n0(v) + '<span class="muted" style="color:var(--muted)"> / ' + pct(p.known, p.lines) + '</span>', muted: true }
+  ];
+  function drawTable(people){
+    const rows = people.slice().sort((a, b) => {
+      let x = a[state.sort], y = b[state.sort];
+      if(state.sort === 'bench'){ x = Object.keys(a.benches).sort()[0] || ''; y = Object.keys(b.benches).sort()[0] || ''; }
+      if(typeof x === 'string') return state.dir * x.localeCompare(y);
+      return state.dir * ((x || 0) - (y || 0)) || b.lines - a.lines;
+    });
+    $('tbl').querySelector('thead').innerHTML = '<tr>' + COLS.map(c => '<th class="' + (c.left ? 'l ' : '') + (state.sort === c.k ? 'on' : '') + '" data-k="' + c.k + '">' + c.l + (state.sort === c.k ? (state.dir < 0 ? ' ▾' : ' ▴') : '') + '</th>').join('') + '</tr>';
+    $('tbl').querySelector('tbody').innerHTML = rows.map(p => '<tr class="pk-row' + (state.sel === p.who ? ' sel' : '') + '" data-who="' + esc(p.who) + '">' + COLS.map(c => '<td class="' + (c.left ? 'l ' : '') + (c.muted ? 'muted' : '') + '">' + c.f(p[c.k], p) + '</td>').join('') + '</tr>').join('');
+    $('tbl').querySelectorAll('th').forEach(th => { th.onclick = () => { if(state.sort === th.dataset.k) state.dir = -state.dir; else { state.sort = th.dataset.k; state.dir = th.dataset.k === 'who' || th.dataset.k === 'bench' ? 1 : -1; } remember(); render(); }; });
+    $('tbl').querySelectorAll('tr.pk-row').forEach(tr => { tr.onclick = () => select(tr.dataset.who); });
+  }
+  function select(who){ hideTip(); state.sel = state.sel === who ? null : who; render(); if(state.sel) $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+
+  function drawDetail(people){
+    const d = $('detail');
+    const p = state.sel ? people.find(x => x.who === state.sel) : null;
+    if(!p){ d.hidden = true; d.innerHTML = ''; return; }
+    d.hidden = false;
+    const C = model.packLineCols || [];
+    const ix = Object.fromEntries(C.map((c, i) => [c, i]));
+    const shifts = shiftsInView();
+    const keys = new Set(shifts.map(S => S.key));
+    const mine = (model.packLines || []).filter(r => r[ix.who] === p.who && keys.has(r[ix.day] + ' ' + r[ix.shift]) && (state.bench === 'all' || r[ix.bench] === state.bench)).sort((a, b) => a[ix.at] - b[ix.at]);
+    const cartons = {};
+    mine.forEach(r => { const c = cartons[r[ix.carton]] || (cartons[r[ix.carton]] = { lines: new Set() }); c.lines.add(r[ix.product]); });
+    const sizes = Object.values(cartons).map(x => x.lines.size).sort((a, b) => a - b);
+    const medSize = sizes.length ? sizes[sizes.length >> 1] : 0;
+    const perShift = shifts.filter(S => S.packers[p.who]).map(S => { const q = S.packers[p.who]; return '<span class="chip">' + esc(dayLab(S.day) + ' ' + S.name) + ' <b>' + n0(q.lines) + '</b> lines · ' + n1(q.rate) + '/hr · ' + clock(q.first) + '–' + clock(q.last) + '</span>'; }).join('');
+    const lane = (p.lane.truck ? n0(p.lane.truck) + ' truck' : '') + (p.lane.truck && p.lane.parcel ? ' · ' : '') + (p.lane.parcel ? n0(p.lane.parcel) + ' parcel' : '');
+    d.innerHTML = '<div class="head"><b>' + esc(p.who) + '</b><span>' + n0(p.lines) + ' lines · ' + n1(p.rate) + ' per active hour · <span class="prod ' + prodClass(p.prod) + '">' + (p.prod == null ? '-' : p.prod + '% productive') + '</span> (' + n1(p.hours) + ' of ' + n1(p.worth) + ' h) · ' + n0(p.cartons) + ' cartons' + (sizes.length ? ' (' + medSize + ' line' + (medSize === 1 ? '' : 's') + ' in the middle carton)' : '') + ' · ' + n0(p.pieces) + ' pieces · ' + n0(p.lb) + ' ' + esc(String(model.units.lb || 'lb').toLowerCase()) + (lane ? ' · ' + lane : '') + '</span><button class="btn close" id="detClose">close</button></div>' +
+      '<div class="chips">' + perShift + '</div>' +
+      activityStrips(p, mine, ix) +
+      '<div class="chips">' + Object.entries(p.benches).sort((a, b) => b[1] - a[1]).map(x => '<span class="chip">' + esc(x[0]) + ' <b>' + n0(x[1]) + '</b></span>').join('') + '</div>' +
+      (mine.length
+        ? '<div class="tbl-wrap" style="max-height:300px;margin-top:8px"><table><thead><tr><th class="l">Time</th><th class="l">Bench</th><th class="l">Carton</th><th class="l">Product</th><th class="l">Description</th><th>Qty</th><th>Weight</th><th class="l">Delivery</th></tr></thead><tbody>' +
+          mine.map(r => '<tr><td class="l">' + esc(shifts.length === 1 ? clock(r[ix.at]) : dayLab(r[ix.day]).slice(0, 3) + ' ' + clock(r[ix.at])) + '</td><td class="l">' + esc(r[ix.bench]) + '</td><td class="l muted">…' + esc(String(r[ix.carton]).slice(-6)) + (r[ix.cartonType] ? ' ' + esc(r[ix.cartonType]) : '') + '</td><td class="l">' + esc(r[ix.product]) + '</td><td class="l muted">' + esc(r[ix.desc]) + '</td><td>' + n0(r[ix.qty]) + '</td><td class="muted">' + n1(r[ix.lb]) + '</td><td class="l muted">' + (r[ix.delivLines] ? r[ix.delivLines] + ' line' + (r[ix.delivLines] > 1 ? 's' : '') : (r[ix.traced] ? 'tote picked before window' : '')) + '</td></tr>').join('') +
+          '</tbody></table></div>'
+        : '<p class="hint" style="margin-top:8px">The line-by-line detail is only kept for the shifts in the current task export; older shifts keep their totals.</p>');
+    $('detClose').onclick = () => { state.sel = null; render(); };
+  }
+
+  /* When they were packing, one strip per shift: the pale band is time
+     credited as working, the dark ticks are the scans, orange is a break
+     and hatched is closed time - the picker page's drawing. */
+  const fmtH = h => { const hh = ((h % 24) + 24) % 24; const m = Math.round((hh - Math.floor(hh)) * 60); return String(Math.floor(hh)).padStart(2, '0') + ':' + String(m).padStart(2, '0'); };
+  function activityStrips(p, mine, ix){
+    const acts = (p.acts || []).filter(a => a.shape && a.windows);
+    if(!acts.length) return '';
+    const rows = acts.map(a => {
+      const sh = a.shape;
+      const from = Math.min(sh.start, Math.floor(a.windows.length ? a.windows[0][0] : sh.start));
+      const to = Math.max(sh.end, Math.ceil(a.windows.length ? a.windows[a.windows.length - 1][1] : sh.end));
+      const span = Math.max(0.5, to - from);
+      const x = h => Math.max(0, Math.min(100, 100 * (h - from) / span));
+      let marks = (sh.breaks || []).map(([b1, b2]) => '<i class="brk" style="left:' + x(b1).toFixed(2) + '%;width:' + Math.max(0, x(b2) - x(b1)).toFixed(2) + '%" title="break ' + fmtH(b1) + ' to ' + fmtH(b2) + '"></i>').join('');
+      marks += (sh.blocked || []).filter(([b1, b2]) => !(sh.breaks || []).some(([c1, c2]) => c1 === b1 && c2 === b2)).map(([b1, b2]) => { const l = x(b1), w = x(b2) - x(b1); return w > 0.1 ? '<i class="gap" style="left:' + l.toFixed(2) + '%;width:' + w.toFixed(2) + '%" title="closed ' + fmtH(b1) + ' to ' + fmtH(b2) + '"></i>' : ''; }).join('');
+      const wins = a.windows.map(([w1, w2]) => '<i style="left:' + x(w1).toFixed(2) + '%;width:' + Math.max(0.3, x(w2) - x(w1)).toFixed(2) + '%" title="' + fmtH(w1) + ' to ' + fmtH(w2) + ' credited as working"></i>').join('');
+      /* the scans themselves, from the lines kept for this export */
+      const base = Date.UTC(+a.day.slice(0, 4), +a.day.slice(5, 7) - 1, +a.day.slice(8, 10));
+      const ticks = mine.filter(r => r[ix.day] === a.day && r[ix.shift] === a.name).map(r => (r[ix.at] - base) / 3600000);
+      const pk = ticks.map(h => '<i class="pk" style="left:' + x(h).toFixed(2) + '%;width:0.3%"></i>').join('');
+      const step = span > 18 ? 3 : span > 11 ? 2 : 1;
+      const axis = (function(){ const t = []; for(let h = Math.ceil(from); h <= Math.floor(to); h += step) t.push('<span style="left:' + x(h).toFixed(2) + '%">' + hourLab(((h % 24) + 24) % 24) + '</span>'); return '<div class="actaxis">' + t.join('') + '</div>'; }());
+      const worth = DAYH(model.shifts[a.key]);
+      const pr = worth > 0 ? Math.min(100, Math.round(100 * a.hours / worth)) : null;
+      return '<div class="act-row"><div class="al">' + esc(dayLab(a.day) + ' ' + a.name) + '</div><div><div class="strip">' + marks + wins + pk + '</div>' + axis + '</div><div class="ar"><span class="prod ' + prodClass(pr) + '">' + (pr == null ? '-' : pr + '%') + '</span> · ' + n1(a.hours) + ' h</div></div>';
+    }).join('');
+    return '<div class="act">' + rows + '<div class="hint">The pale band is time credited as working: every scan counts for the next ' + (model.options.windowMin || 30) + ' minutes. Dark ticks are the scans. Orange bands are breaks and hatched gaps are closed time; neither counts.</div></div>';
+  }
+
+  function drawFoot(){
+    const f = model.feed && model.feed.wh ? model.feed.wh : {};
+    $('foot').innerHTML = '<b>Source:</b> ' + esc(f.name || 'task export') + (f.rows != null ? ' (' + n0(f.rows) + ' rows' : '') + (model.exportDupes ? ', ' + n0(model.exportDupes) + ' duplicate tasks removed' : '') + (f.rows != null ? ')' : '') + (f.mtime ? ' · exported ' + esc(new Date(f.mtime).toLocaleString()) : '') + (model.wtBackDays != null ? ' · the pull asks SAP for ' + model.wtBackDays + ' day(s) of created tasks' : '') + (model.cloud ? ' · cloud copy' : '') + '<br>' +
+      '<b>How it counts:</b> a pack line is a product moved into a shipping carton at a PK bench (an INTL product task, same bench both sides, with a destination handling unit), credited to the person who confirmed it. ' +
+      'Active hours are the picker page\'s rule: every confirmation counts the person as working for the next ' + (model.options.windowMin || 30) + ' minutes, overlapping windows merge, and breaks and closed time from the schedule are taken out. Lines per hour = lines / active hours. Productive time = active hours / ' + (model.options.shiftHours || 6.5) + ' h a shift, held at 100% and green from ' + FLOOR() + '%. ' +
+      'Work arriving is a handling-unit task landing on a bench; heavy is ' + (model.options.heavyLb || 200) + ' ' + esc(String(model.units.lb || 'lb').toLowerCase()) + ' and over. Shifts follow the working week set on the picker page.';
+  }
+
+  /* ---------- loading ---------- */
+  async function load(){
+    try{
+      const r = await fetch('/api/packers?days=' + state.range, { cache: 'no-store' });
+      if(!r.ok){ $('empty').hidden = false; $('empty').textContent = 'The packer report is not available on this copy (' + r.status + ').'; return; }
+      model = await r.json();
+      if(!model.shifts || !Object.keys(model.shifts).length){
+        $('empty').hidden = false;
+        $('empty').textContent = (model.notes || []).join(' ') || 'No pack lines on file yet. They appear once the task export has been read.';
+        model = null; return;
+      }
+      $('empty').hidden = true;
+      buildControls();
+      /* first open: the latest day that has a real shift on it */
+      if(!state.pickedDay){
+        const days = Array.from(new Set(Object.values(model.shifts).filter(S => S.lines >= 20).map(S => S.day))).sort();
+        if(days.length){ state.day = days[days.length - 1]; $('selDay').value = state.day; }
+      }
+      render();
+    }catch(e){ $('empty').hidden = false; $('empty').textContent = 'Could not load the packer report: ' + e.message; }
+  }
+  $('csvBtn').href = '/api/export/packers.csv?days=' + state.range;
+  load();
+  setInterval(load, 60000);
+  try{ const es = new EventSource('/api/events'); es.addEventListener('data', () => { if(timer) clearTimeout(timer); timer = setTimeout(load, 1500); }); }catch(e){}
+  if(window.SLH && window.SLH.initModules) window.SLH.initModules('packers', [['packMain']]);
+}());
+</script>
+</body>
+</html>

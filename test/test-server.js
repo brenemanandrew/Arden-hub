@@ -55,6 +55,15 @@ const mock = http.createServer((req, res) => {
   process.env.DATA_DIR = path.join(tmp, 'data'); process.env.HUB_KEY_TEST = 'testkey123456789012345';
   delete process.env.HUB_PIN; delete process.env.HUB_PASSPHRASE_HASH; delete process.env.HUB_SESSION_SECRET;
 
+  /* two pack shift blocks on file, the shape server/packlines.js keeps, so
+     the packer views have something to add up (the sample WHTask has none) */
+  const yday = (() => { const d = new Date(Date.now() - 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+  const packer = (lines, hours, prod, bench) => ({ lines, scans: lines, pieces: lines * 2, cartons: Math.round(lines / 3), pallets: 0, out: 0, lb: 0, vol: 0, delivLines: 0, orders: 0, traced: 0, known: 0, hours, span: hours, first: 0, last: 0, benches: { [bench]: lines }, hr: {}, lane: { truck: 0, parcel: lines }, moves: 0, rate: Math.round(lines / hours * 10) / 10, windows: [], prodPct: prod });
+  const block = (name, packers) => ({ key: yday + ' ' + name, day: yday, name, lines: 0, scans: 0, pieces: 0, cartons: 0, out: 0, lb: 0, vol: 0, hours: 0, people: 0, dayHours: 6.5, prodFloor: 75, packers, benches: {}, hr: {}, inflow: {} });
+  const seed = { [yday + ' 1st']: block('1st', { AAA: packer(300, 6, 92, 'PK07'), BBB: packer(120, 4, 60, 'PK08') }), [yday + ' 2nd']: block('2nd', { AAA: packer(150, 3, 46, 'PK07') }) };
+  fs.mkdirSync(path.join(tmp, 'data', 'stage', 'packlines'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'data', 'stage', 'packlines', 'history.json'), JSON.stringify(seed));
+
   const app = require('../server');
   const addr = await app.start(0, '127.0.0.1');
   const hub = 'http://127.0.0.1:' + addr.port;
@@ -106,6 +115,17 @@ const mock = http.createServer((req, res) => {
   r = await get('/people', H); t = await r.text(); ok('People links the overtime kiosk address from the config', t.indexOf('https://ardenot.example/') > 0);
   r = await get('/system?tv=1', H); t = await r.text(); ok('System TV mode drops the bars and flags the body', t.indexOf('class="tv"') > 0 && t.indexOf('id="hubbar"') < 0);
   r = await get('/pick', H); ok('/pick goes to the pickers tab', r.status === 302 && r.headers.get('location') === '/stage/pickers');
+  r = await get('/stage/pack', H); ok('the module\'s old /pack redirect is caught and sent to the hub\'s Pack', r.status === 302 && r.headers.get('location') === '/pack/pack');
+  r = await get('/stage/api/pack?days=1', H); ok('and so is its API', r.status === 302 && r.headers.get('location') === '/pack/api/pack?days=1');
+  r = await get('/stage/packers', H); t = await r.text(); ok('the packer page sits under Pack in the section bar', r.status === 200 && t.indexOf('id="hubbar"') > 0 && /<a class="hs on" href="\/pack\/pack"/.test(t) && t.indexOf('href="/people/packers"') > 0);
+  r = await get('/people/packers', H); t = await r.text(); ok('Packers over time is served under People', r.status === 200 && t.indexOf('id="hubbar"') > 0 && t.indexOf('id="segRange"') > 0 && t.indexOf('/api/packers/people') > 0);
+  r = await get('/api/packers/people?days=7', H); const pp = await r.json();
+  ok('/api/packers/people adds the module\'s shift blocks into one row per packer', r.status === 200 && pp.ok && pp.people.length === 2 && pp.people[0].who === 'AAA' && pp.people[0].lines === 450 && pp.people[0].hours === 9 && pp.people[0].rate === 50 && pp.people[0].days === 1 && pp.people[0].shifts === 2);
+  ok('productive time is active hours against what the shifts were worth', pp.people[0].productive === 69 && pp.people[1].productive === 62 && pp.team.lines === 570 && pp.shiftNames.join(',') === '1st,2nd');
+  r = await get('/api/packers/people?days=7&shift=2nd', H); const pp2 = await r.json();
+  ok('a shift filter keeps only that shift\'s blocks', pp2.people.length === 1 && pp2.people[0].lines === 150 && pp2.shift === '2nd');
+  r = await get('/api/shift', H); const smx = await r.json();
+  ok('the Shift header names the shift from the working week even with no picks', smx.shift && typeof smx.shift.running === 'boolean' && (smx.shift.running ? !!smx.shift.name : !!smx.shift.last) && smx.pack && smx.pack.packerReport !== undefined);
   r = await get('/status', H); ok('/status goes to System', r.status === 302 && r.headers.get('location') === '/system');
 
   /* signed in: the modules behind the proxy */

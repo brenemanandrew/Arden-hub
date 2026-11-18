@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Staging Lane Health - Ops</title>
+<title>Arden DC Dashboard - Ops</title>
 <link rel="stylesheet" href="/web/board2.css">
 <style>
   .wrap{ max-width:1400px; margin:0 auto; padding:16px 22px 40px; }
@@ -187,7 +187,7 @@ async function openSettings(){
   if(!SETTINGS || typeof SETTINGS !== 'object') SETTINGS = {};
   const v2 = SETTINGS.v2 || {}, lanes = SETTINGS.lanes || {};
   const m = H.state.model;
-  $('sTitle').value = v2.title || SETTINGS.title || 'Staging Lane Health';
+  $('sTitle').value = v2.title || SETTINGS.title || 'Arden DC Dashboard';
   $('sYellow').value = SETTINGS.yellowHr || 1; $('sRed').value = SETTINGS.redHr || 2; $('sLate').value = v2.lateHr || 3; $('sGoal').value = v2.goalOrders || 0;
   $('sShifts').value = (Array.isArray(SETTINGS.shifts) && SETTINGS.shifts.length ? SETTINGS.shifts : [{ name: 'Day', start: '07:00', end: '15:30', days: [1, 2, 3, 4, 5] }]).map(s => [s.name, s.start, s.end, (s.days || []).join('')].join(', ')).join('\n');
   const rows = m ? m.laneRows : [[], [], []];
@@ -202,7 +202,7 @@ $('sSave').onclick = async () => {
   const list = v => v.split(/[,\n]/).map(x => x.trim().toUpperCase()).filter(Boolean);
   const shifts = $('sShifts').value.split('\n').map(l => l.split(',').map(x => x.trim())).filter(p => p.length >= 3).map(p => ({ name: p[0], start: p[1], end: p[2], days: (p[3] || '12345').replace(/[^0-6]/g, '').split('').map(Number) }));
   const next = Object.assign({}, SETTINGS, {
-    title: $('sTitle').value.trim() || 'Staging Lane Health', yellowHr: +$('sYellow').value || 1, redHr: +$('sRed').value || 2, shifts,
+    title: $('sTitle').value.trim() || 'Arden DC Dashboard', yellowHr: +$('sYellow').value || 1, redHr: +$('sRed').value || 2, shifts,
     lanes: { row1: list($('sRow1').value), row2: list($('sRow2').value), bottom: list($('sBottom').value), hosp: list($('sHosp').value) },
     asOfDate: $('sAsOf').value || '',
     v2: Object.assign({}, SETTINGS.v2 || {}, { title: $('sTitle').value.trim(), lateHr: +$('sLate').value || 3, goalOrders: Math.max(0, +$('sGoal').value || 0) })

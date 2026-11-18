@@ -181,7 +181,11 @@ function build(app){
     medianDwellMin: (() => { const m = median(clearedToday.map(r => r.dwellMs)); return m == null ? null : Math.round(m / 60000); })(),
     goal, projected: shift ? Math.round(ordersToday + rate * Math.max(0, (shift.to - now) / 3600000)) : null,
     ratePerHour: Math.round(rate * 10) / 10, shift, hoursLeft: shift ? Math.round(Math.max(0, (shift.to - now) / 3600000) * 10) / 10 : null,
-    linesPickedToday: O.pickDays[todayKey] || 0, linesPickedYesterday: O.pickDays[yestKey] || 0, latestPick: O.latestPick || null, haveLineDates: !!O.haveDate,
+    /* the snapshot count erodes as orders ship; what the host remembers
+       having seen can only grow, so the larger is the true one */
+    linesPickedToday: Math.max(O.pickDays[todayKey] || 0, app.lines ? app.lines.count(todayKey) : 0),
+    linesPickedYesterday: Math.max(O.pickDays[yestKey] || 0, app.lines ? app.lines.count(yestKey) : 0),
+    latestPick: O.latestPick || null, haveLineDates: !!O.haveDate,
     byHour: { today: todayH.orders, yesterday: yestH.orders, totesToday: todayH.totes }, hourRange: shift ? [Math.floor(new Date(shift.from).getHours()), Math.min(23, Math.ceil(new Date(shift.to).getHours()) + 1)] : [6, 22],
     onPace: goal ? (ordersToday + rate * Math.max(0, shiftH - elapsedH) >= goal) : null,
     logCoverageDays: comp.length ? Math.round((now - Math.min.apply(null, comp.map(r => r.departed))) / 86400000) : 0
@@ -209,6 +213,9 @@ function build(app){
       });
       t.targetsFromStandards = true;
       pickSide = Object.assign({ available: true, written: wh.mtime }, t);
+      /* the goal is measured in confirmed pick tasks, the picker page's
+         number, so the quad reads that when it is the larger */
+      if((t.confirmed || 0) > pace.linesPickedToday) pace.linesPickedToday = t.confirmed;
     }
     catch(e){ pickSide = { available: false, reason: e.message }; }
   } else pickSide.reason = wh ? (wh.error || wh.status || 'not loaded') : 'not loaded';
@@ -231,7 +238,7 @@ function build(app){
 
   return {
     v: app.ingest.version + '.' + (app.dwell ? app.dwell.version : 0), now, todayKey,
-    title: (v2.title || settings.title || 'Staging Lane Health'),
+    title: (v2.title || settings.title || 'Arden DC Dashboard'),
     thresholds: { yellowMin, redMin, lateMin },
     summary, lanes, hospital, zones: zoneOut, clearNext, stuck, pace, pickSide, feed,
     laneRows: [lc.row1.map(b => b.toUpperCase()), lc.row2.map(b => b.toUpperCase()), lc.bottom.map(b => b.toUpperCase())]

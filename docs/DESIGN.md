@@ -70,6 +70,20 @@ four colours as everything else: good `#0ca30c`, warning `#fab219`, serious
 `#ec835a`, critical `#d03b3b`, with Hubbell amber `#FFC000` for the brand
 line only, never for a state.
 
+## One way to read every crew
+
+The ask that followed version 2 was that packers should have the same
+people data as pickers. Staging Lane Health's 2026-11-05 build added a
+packer page (lines per packer from the same task export, one shift block
+per day, pushed up with the picker rollup) but nothing over time. The hub
+adds that at `/people/packers`: `lib/packpeople.js` folds the module's
+shift blocks into one row per person over 7 to 90 days (lines, lines an
+hour, productive time, days, cartons, pieces, lane, a trend), with the days
+behind a name. It recomputes nothing from raw rows, so a day there equals
+that day on the module's page. The People section is now grouped by crew
+and asks each the same four questions: how much, how fast, how much of the
+shift, and the trend.
+
 ## What is deliberately left
 
 - **Weekend Overtime stays its own app.** The floor tablet and the dashboard PC

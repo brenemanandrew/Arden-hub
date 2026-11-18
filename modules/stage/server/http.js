@@ -71,6 +71,13 @@ class Api {
       server: { version: a.version, uptimeSec: Math.round(process.uptime()), host: os.hostname(), addresses: this.addresses(), port: a.cfg.get().port,
                 reportDir: a.cfg.get().reportDir, dataDir: a.cfg.dataDir, viewers: this.clients.size, now: Date.now(), platform: process.platform,
                 mode: a.cloudMode ? 'cloud' : 'host', cloud: a.cloudMode ? Object.assign({ host: a.store.data.host, hostVersion: a.store.data.hostVersion || null, receivedAt: a.store.received }, a.store.feederStatus(Date.now(), this.leaseMs())) : (a.cloud ? a.cloud.status() : null) },
+      /* so a climb is visible on the Admin page and lands in the cloud
+         copy's record, rather than only in a log nobody is reading */
+      memory: a.cloudMode ? (a.store ? (a.store.data.memory || null) : null) : {
+        heapMb: Math.round(process.memoryUsage().heapUsed / 1048576),
+        rssMb: Math.round(process.memoryUsage().rss / 1048576),
+        limitMb: Math.round(require('v8').getHeapStatistics().heap_size_limit / 1048576)
+      },
       puller: a.puller.status(),
       backfill: a.backfill ? a.backfill.status() : null,
       eos: a.eos ? a.eos.status() : null,
@@ -79,6 +86,12 @@ class Api {
                 /* on the copy this is the host's own answer, carried in on
                    its last push, not something the copy could know itself */
                 recovery: a.sapwatch ? a.sapwatch.status() : (a.cloudMode && a.store ? (a.store.data.recovery || null) : null),
+      /* whether this PC has been asked to stay awake, and whether it went
+         to sleep anyway - on the copy, the host's own answer from its push */
+      awake: a.awake ? a.awake.status() : (a.cloudMode && a.store ? (a.store.data.awake || null) : null),
+      /* whether the dollar tiles are even being asked for, and how it went */
+      deliveries: (a.puller && a.puller.deliveryStatus) ? a.puller.deliveryStatus()
+                  : (a.cloudMode && a.store ? (a.store.data.deliveries || null) : null),
                 commands: a.cloudMode ? (a.store ? a.store.commandStatus() : null) : (a.commands ? a.commands.status() : null),
       files,
       newestFile: a.ingest.newestMtime(),
@@ -342,7 +355,7 @@ class Api {
          program on a PC, and has never been told what the program is. So
          say that first, in the order somebody actually needs it: what this
          is, how to put it on, and what happens once it is there. */
-      return res.end('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staging Lane Health - the program</title>' +
+      return res.end('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arden DC Dashboard - the program</title>' +
         '<link rel="stylesheet" href="/web/board2.css"><style>.wrap{max-width:760px;margin:0 auto;padding:22px 24px 44px}h1{font-size:23px;margin:0 0 6px}' +
         'h2{font-size:15px;margin:26px 0 8px;letter-spacing:.02em}p{font-size:14px;color:var(--ink-2);line-height:1.6;margin:0 0 10px}' +
         '.lede{font-size:15px}.box{background:var(--tile);border:1px solid var(--ring);border-radius:8px;padding:16px 18px;margin:14px 0}' +
@@ -350,7 +363,7 @@ class Api {
         '.big{display:inline-block;font:inherit;font-weight:800;font-size:16px;padding:12px 18px;border-radius:8px;background:var(--amber);color:#000;text-decoration:none}' +
         '.kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:14px}.kv b{color:var(--ink-2)}code{font-size:12px}</style></head><body>' +
         '<div class="bar" data-page="deploy" data-sub="Deploy"></div><main class="wrap">' +
-        '<h1>Staging Lane Health, ready to install</h1>' +
+        '<h1>Arden DC Dashboard, ready to install</h1>' +
         '<p class="lede">This is the program itself, packaged for the one PC that sits beside SAP. If you only want to look at the board, you do not need anything from this page.</p>' +
 
         '<div class="box">' + (newest
@@ -360,7 +373,7 @@ class Api {
           : '<p><b>No build is staged here.</b> Deploying with <code>tools\\deploy-cloud.cmd</code> builds the zip and puts it in the image; a plain <code>fly deploy</code> leaves this page with nothing to hand out.</p>') + '</div>' +
 
         '<h2>What it is</h2>' +
-        '<p>Every screen in Staging Lane Health is served by one program on one PC. That PC is signed in to SAP, takes the staging, order and task exports out of it every minute or so, works the board out from them, and hands it to whatever asks: the TVs on the floor, a phone in somebody\'s pocket, and ' + (this.app.cloudMode ? 'this copy, which is how the board is read from outside the building' : 'the copy on the internet, which is how the board is read from outside the building') + '.</p>' +
+        '<p>Every screen in Arden DC Dashboard is served by one program on one PC. That PC is signed in to SAP, takes the staging, order and task exports out of it every minute or so, works the board out from them, and hands it to whatever asks: the TVs on the floor, a phone in somebody\'s pocket, and ' + (this.app.cloudMode ? 'this copy, which is how the board is read from outside the building' : 'the copy on the internet, which is how the board is read from outside the building') + '.</p>' +
         '<p>The zip above is that program, with everything it needs inside it. There is nothing to install, no database, and nothing to set up on the network.</p>' +
 
         '<h2>Putting it on a PC</h2>' +
@@ -402,11 +415,23 @@ class Api {
     /* The pack board moved out: it is its own app at ardenpack.fly.dev,
        reading the same export folder. Anyone with the old address in a
        bookmark is sent there rather than given a 404. */
-    if(p === '/pack' || p === '/pack.html' || p.indexOf('/api/pack') === 0){
+    if(p === '/pack' || p === '/pack.html' || p === '/api/pack' || p.indexOf('/api/pack/') === 0){
       res.writeHead(302, { 'Location': 'https://ardenpack.fly.dev/' });
       return res.end();
     }
     if(p === '/pickers' || p === '/pickers.html') return this.file(res, path.join(WEB, 'pickers.html'));
+    /* the packer page: lines per packer and what flows into each bench,
+       off the task export and the shift blocks kept from earlier ones */
+    if(p === '/packers' || p === '/packers.html') return this.file(res, path.join(WEB, 'packers.html'));
+    if(p === '/api/packers'){
+      if(!this.app.packhist) return this.json(res, { error: 'not available' }, 404);
+      const days = Math.max(1, Math.min(120, parseInt(u.query.days, 10) || 14));
+      const rep = this.app.packhist.report(days, this.app.ingest.fullRows('wh'));
+      rep.feed = { wh: this.app.ingest.diag().wh };
+      rep.wtBackDays = (this.app.cfg.get().pull || {}).wtBackDays;
+      rep.cloud = !!this.app.cloudMode;
+      return this.json(res, rep);
+    }
     /* one person over everything on file: months, the year with its holes
        estimated, last week, yesterday, and the page's own period */
     if(p === '/api/person'){
@@ -545,6 +570,7 @@ class Api {
       const sv = a.settings.get() || {};
       const todayK = /^\d{4}-\d{2}-\d{2}$/.test(sv.asOfDate || '') ? sv.asOfDate : model.dayKey(new Date());
       body.areaUsual = a.pickers ? a.pickers.areaUsual(14, todayK) : null;
+      body.linesSeen = a.lines ? a.lines.payload() : null;
       res.setHeader('ETag', etag);
       return this.json(res, body);
     }
@@ -591,6 +617,15 @@ class Api {
         .concat(rep.people.map(x => [x.who, x.total, x.activeHours, x.rate, x.targetRate, x.expected, x.pct == null ? '' : x.pct, x.days]));
       res.writeHead(200, { 'Content-Type': MIME['.csv'], 'Content-Disposition': 'attachment; filename="picker_performance.csv"' });
       return res.end(rowsToCsv(rows));
+    }
+    if(p === '/api/export/packers.csv' || p === '/api/export/packers.json'){
+      if(!this.app.packhist) return this.json(res, { error: 'not available' }, 404);
+      const days = Math.max(1, Math.min(120, parseInt(u.query.days, 10) || 14));
+      const rep = this.app.packhist.report(days, this.app.ingest.fullRows('wh'));
+      if(p.endsWith('.json')) return this.json(res, rep);
+      const packlines = require('./packlines');
+      res.writeHead(200, { 'Content-Type': MIME['.csv'], 'Content-Disposition': 'attachment; filename="packer_performance.csv"' });
+      return res.end(packlines.toCsv(packlines.summaryRows(rep.shifts)));
     }
     if(p.startsWith('/api/export/')) return this.exportFile(res, p.slice(12));
 
@@ -886,7 +921,7 @@ class Api {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-      '<title>Staging Lane Health</title><style>' +
+      '<title>Arden DC Dashboard</title><style>' +
       'html,body{height:100%;margin:0;background:#0b0b0b;color:#fff;' +
         'font:16px/1.4 "Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}' +
       'form{width:min(92vw,420px);text-align:center}' +

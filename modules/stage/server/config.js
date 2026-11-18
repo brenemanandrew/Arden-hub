@@ -29,11 +29,35 @@ const DEFAULTS = {
     cycleTimeoutSec: 300,   // kill a cycle that hangs longer than this
     lookbackDays: 3,        // order pull FROM date = today minus this
     wtBackDays: 3,
-    /* The delivery value off ECC (VL06O), which EWM does not carry. Its
-       own clock and off by default: it needs an ECC session logged in on
-       this PC beside the EWM one, and if that is not there it must cost
-       the board nothing. */
-    deliveries: { enabled: false, everyMin: 30, variant: 'ARDEN_OPEN_DEL',
+    /* How many rows the scheduled task export will attempt. Past this the
+       driver does not export at all - it reports the size and the window
+       narrows a day, because an export that gets killed half way is worse
+       than a smaller one that finishes.
+
+       It used to be the driver's own built-in 25,000, with nothing here to
+       change it. On 23 Oct 2026 two creation days came back at 27,898 rows,
+       so every cycle refused the export and narrowed to a single creation
+       day. SAP hands tasks over by CREATION date, so a window of one day
+       sees only tasks created today - and a pick confirmed today against a
+       wave released yesterday became invisible. The floor picked 867
+       delivery lines and the picker page said 194.
+
+       Raise this when the floor grows, and raise cycleTimeoutSec with it:
+       more rows need more time, or the cycle is killed and nothing lands. */
+    wtMaxRows: 25000,
+    /* The delivery value off ECC, which EWM does not carry. Its own clock,
+       and on by default since 28 Oct 2026: it needs an ECC session signed
+       in on this PC beside the EWM one, and when that is not there the
+       driver says so and moves on rather than costing the board anything. */
+    /* Two saved variants on the same ECC screen (the general delivery list,
+       VL06F): one for what is still open, one for what shipped today. Both
+       are somebody else's, maintained by hand for years - which is the point.
+       The shipped one carries the date it was saved with, so the driver
+       overwrites that field with today and leaves everything else alone. */
+    /* Off since 5 Nov 2026 and no longer part of the pull cycle: lines are
+       counted off the task export (the packer page), so the ECC trip is not
+       needed. The setting is kept so an old config file still parses. */
+    deliveries: { enabled: false, everyMin: 30, variant: 'ARDEN_OPEN_DEL', pgiVariant: 'ARDENMASTERPGI',
                   delFile: 'SAP Deliveries.TXT', pgiFile: 'SAP PGI.TXT', timeoutSec: 420 },          // task pull: how many days of CREATION dates to fetch.
                             // A task created before this window but picked today
                             // is invisible, which understates every pick rate.
@@ -41,7 +65,18 @@ const DEFAULTS = {
        own address - the one that downloads a SAP GUI shortcut - and until
        somebody pastes it here nothing is ever closed, because closing a
        session this cannot reopen would be worse than the crash. */
-    recover: { enabled: true, oktaUrl: '', staleMin: 10, maxPerHour: 3, downloadDir: '', shortcut: '',
+    /* A sleeping PC pulls nothing, and everything reports healthy while it
+       does. On by default: this PC exists to run the board. `display` keeps
+       the screen on too - the screen going off is what was seen before the
+       pull stopped - and `scheme` is the powercfg half, which IT can have
+       locked down, in which case the standing request still holds. */
+    awake: { enabled: true, display: true, scheme: true },
+    /* Two tiles, because they are two systems. oktaUrl is the SCM/EWM one
+       the board runs on; eccUrl is S/4 ECC, which only VL06O and the two
+       dollar tiles need. Each remembers its own downloaded shortcut: they
+       are both called SAPGuiShortcut and opening the wrong one would sign
+       the host into the wrong system. */
+    recover: { enabled: true, oktaUrl: '', eccUrl: '', lastShortcutEcc: '', staleMin: 10, maxPerHour: 3, downloadDir: '', shortcut: '',
                clickNames: '', clickSec: 25, shortcutHours: 2, shortcutReadySec: 75 },
     /* The pack benches. The same handling unit export as the staging one,
        asked for the PK bins instead of the lanes, into its own file - so
@@ -72,6 +107,7 @@ const DEFAULTS = {
     hide: '',             // comma separated user ids to leave off the board
     minPicks: 0,          // below this many picks a person is listed aside, not ranked
     lineKey: '',          // task column(s) identifying a delivery line; blank = a task is a line
+    packActs: 'ZLOD',     // activity code(s) that are packing; blank turns the packer figures off
     dayHours: 6.5,        // true picking hours in a shift, breaks taken out
     prodFloor: 75,        // productive time (active hours against those picking hours) reads green from this percent
     /* Where percent of standard turns green and amber. One definition for
@@ -252,16 +288,26 @@ function sanitize(p){
       const d = Object.assign({}, (out.pull && out.pull.deliveries) || {});
       if(q.deliveries.enabled != null) d.enabled = !!q.deliveries.enabled;
       for(const k of ['everyMin', 'timeoutSec']) if(q.deliveries[k] != null && isFinite(+q.deliveries[k])) d[k] = Math.max(1, +q.deliveries[k]);
-      for(const k of ['variant', 'delFile', 'pgiFile']) if(typeof q.deliveries[k] === 'string') d[k] = q.deliveries[k];
+      for(const k of ['variant', 'pgiVariant', 'delFile', 'pgiFile']) if(typeof q.deliveries[k] === 'string') d[k] = q.deliveries[k];
       o.deliveries = d;
     }
-    for(const k of ['intervalSec', 'cycleTimeoutSec', 'lookbackDays', 'wtBackDays', 'settleMs', 'switchMs', 'idleStopMin', 'recycleEvery']){
+    if(q.awake && typeof q.awake === 'object'){
+      const a = Object.assign({}, o.awake);
+      for(const k of ['enabled', 'display', 'scheme']) if(k in q.awake) a[k] = !!q.awake[k];
+      o.awake = a;
+    }
+    for(const k of ['intervalSec', 'cycleTimeoutSec', 'lookbackDays', 'wtBackDays', 'wtMaxRows', 'settleMs', 'switchMs', 'idleStopMin', 'recycleEvery']){
       if(q[k] != null && isFinite(+q[k])) o[k] = Math.max(0, +q[k]);
     }
     if(o.intervalSec != null) o.intervalSec = Math.max(5, o.intervalSec);
     if(o.cycleTimeoutSec != null) o.cycleTimeoutSec = Math.max(60, o.cycleTimeoutSec);
     if(o.lookbackDays != null) o.lookbackDays = Math.min(30, Math.max(0, Math.round(o.lookbackDays)));
     if(o.wtBackDays != null) o.wtBackDays = Math.min(30, Math.max(0, Math.round(o.wtBackDays)));
+    /* 0 turns the ceiling off entirely, which the driver reads as "export
+       whatever comes back"; anything else is held above a floor that no
+       single day could sensibly exceed, so a typo cannot quietly cut the
+       window down to nothing the way the built-in limit just did. */
+    if(o.wtMaxRows != null) o.wtMaxRows = o.wtMaxRows === 0 ? 0 : Math.min(500000, Math.max(5000, Math.round(o.wtMaxRows)));
     for(const k of ['warehouse', 'monitor', 'dateFormat']) if(typeof q[k] === 'string') o[k] = q[k].trim();
     if(q.driver === 'vbs' || q.driver === 'ps1') o.driver = q.driver;
     if(q.nodes && typeof q.nodes === 'object'){
@@ -288,7 +334,7 @@ function sanitize(p){
     if(q.recover && typeof q.recover === 'object'){
       const r = q.recover, v = {};
       if(r.enabled != null) v.enabled = !!r.enabled;
-      for(const k of ['oktaUrl', 'downloadDir', 'shortcut', 'lastShortcut', 'clickNames']) if(typeof r[k] === 'string') v[k] = r[k].trim();
+      for(const k of ['oktaUrl', 'eccUrl', 'downloadDir', 'shortcut', 'lastShortcut', 'lastShortcutEcc', 'clickNames']) if(typeof r[k] === 'string') v[k] = r[k].trim();
       if(r.clickSec != null && isFinite(+r.clickSec)) v.clickSec = Math.max(0, Math.min(120, +r.clickSec));
       /* 0 hours means never reuse a downloaded shortcut: Okta reissues them,
          so this is only ever a shot at a second outage soon after the first */
@@ -317,6 +363,7 @@ function sanitize(p){
     if(typeof p.pickers.hide === 'string') out.pickers.hide = p.pickers.hide;
     if(p.pickers.minPicks != null && isFinite(+p.pickers.minPicks)) out.pickers.minPicks = Math.max(0, Math.min(1000, +p.pickers.minPicks));
     if(typeof p.pickers.lineKey === 'string') out.pickers.lineKey = p.pickers.lineKey;
+    if(typeof p.pickers.packActs === 'string') out.pickers.packActs = p.pickers.packActs;
     if(p.pickers.dayHours != null && isFinite(+p.pickers.dayHours)) out.pickers.dayHours = Math.max(1, Math.min(24, +p.pickers.dayHours));
     if(p.pickers.shiftHours != null && isFinite(+p.pickers.shiftHours)) out.pickers.shiftHours = Math.max(1, Math.min(24, +p.pickers.shiftHours));
     if(p.pickers.prodFloor != null && isFinite(+p.pickers.prodFloor)) out.pickers.prodFloor = Math.max(0, Math.min(100, Math.round(+p.pickers.prodFloor)));

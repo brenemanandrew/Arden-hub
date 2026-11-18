@@ -9,15 +9,19 @@ const { Config, migrateReportDir } = require('./config');
 const { stopOld, openBoard, seedFromFile } = require('./launcher');
 const { stopLegacyPuller } = require('./legacypull');
 const { SapWatch } = require('./sapwatch');
+const { Awake } = require('./awake');
 const { Commands } = require('./commands');
 const { Ingest } = require('./ingest');
 const model = require('./model');
 const { Dwell } = require('./dwell');
+const { LinesSeen } = require('./lines');
+const { TasksSeen } = require('./tasks');
 const { Puller } = require('./puller');
 const { Settings } = require('./settings');
 const { Api } = require('./http');
 const { CloudPush, CloudStore } = require('./cloud');
 const { Pickers } = require('./pickers');
+const { PackHist } = require('./packlines');
 const { Recommend } = require('./recommend');
 const { Backfill } = require('./backfill');
 const { Eos } = require('./eos');
@@ -65,7 +69,7 @@ function pruneLogs(dir){
 async function main(){
   const cfg = new Config(process.argv.slice(2));
   const log = makeLogger(cfg.dataDir);
-  log('Staging Lane Health v' + VERSION + ' starting');
+  log('Arden DC Dashboard v' + VERSION + ' starting');
   log('data dir   ' + cfg.dataDir);
   log('report dir ' + cfg.get().reportDir);
 
@@ -76,7 +80,8 @@ async function main(){
     const store = new CloudStore(cfg, log);
     const pickers = new Pickers(cfg, log);
     const recommend = new Recommend(cfg, pickers, log);
-    app = { cfg, ingest: store, dwell: store.dwell, puller: store.puller, settings: store.settings, pickers, recommend, log, version: VERSION, cloudMode: true, store };
+    const packhist = new PackHist(cfg, log);
+    app = { cfg, ingest: store, dwell: store.dwell, lines: store.lines, puller: store.puller, settings: store.settings, pickers, recommend, packhist, log, version: VERSION, cloudMode: true, store };
     api = new Api(app);
     store.on('change', v => {
       /* the cloud copy gets the daily rollup in the push, so its own history
@@ -93,6 +98,11 @@ async function main(){
         pickers.version++; pickers.save();
       }
       if(store.data.recSnap) recommend.override = store.data.recSnap;
+      /* the packer page's shift blocks come up in the same push; today's
+         lines are rebuilt here from the task rows the push carries */
+      if(store.data.packCfg) packhist.override = store.data.packCfg;
+      if(store.data.packHist) packhist.merge(store.data.packHist);
+      packhist.last = null;
       api.broadcast('settings', { at: Date.now() });
       api.broadcast('data', { v, dv: v });
     });
@@ -125,11 +135,17 @@ async function main(){
        have taken a backup and did not needs to say so where it can be read */
     if(restored && !restored.restored) log('restore: not taken - ' + restored.why);
     const ingest = new Ingest(cfg, log);    const dwell = new Dwell(cfg, log);
+    const lines = new LinesSeen(cfg, log);
+    const tasks = new TasksSeen(cfg, log);
+    /* every read of the task export first adds what it holds to the
+       memory, then comes back with what the memory holds that it lacks */
+    ingest.augment = rows => { tasks.observe(rows, Date.now()); return tasks.augment(rows, Date.now()); };
     const settings = new Settings(cfg, log);
     const puller = new Puller(cfg, log);
     const pickers = new Pickers(cfg, log);
     const recommend = new Recommend(cfg, pickers, log);
-    app = { cfg, ingest, dwell, puller, settings, pickers, recommend, log, version: VERSION, cloudMode: false };
+    const packhist = new PackHist(cfg, log);
+    app = { cfg, ingest, dwell, lines, tasks, puller, settings, pickers, recommend, packhist, log, version: VERSION, cloudMode: false };
     api = new Api(app);
     app.backfill = new Backfill(app, () => { api.broadcast('status', api.statusPayload()); api.broadcast('data', { v: ingest.version, dv: dwell.version }); cloud.schedule(); });
     const cloud = new CloudPush(app);
@@ -148,9 +164,14 @@ async function main(){
       /* and then put it back on its feet, if this PC has been told how */
       if(app.sapwatch) app.sapwatch.trigger(ev.error || 'SAP stopped answering');
     });
+    /* ECC signs out on its own schedule, and EWM being healthy says
+       nothing about it. The pull asks for it when it finds no session. */
+    puller.on('eccsignin', why => { if(app.sapwatch) app.sapwatch.signInEcc(why); });
     /* watches for a session that has stopped answering, or stopped
        producing, and restarts SAP through the Okta tile */
-    app.sapwatch = new SapWatch(app, log).start();
+      app.sapwatch = new SapWatch(app, log).start();
+      /* a PC that is asleep pulls nothing, and nothing else notices */
+    app.awake = new Awake(app, log).start();
     /* commands from afar: the cloud copy's push replies, and a watched folder */
     app.commands = new Commands(app, log).start();
     app.eos = new Eos(app, log);
@@ -162,6 +183,10 @@ async function main(){
       // the host keeps the dwell log, so it observes every new HU export once
       const d = ingest.derived;
       if(d && d.lanes){ try{ dwell.observe(d.lanes.present, d.lanes.lanes, Date.now()); }catch(e){ log('dwell observe failed: ' + e.message); } }
+      /* the order report forgets a line the moment its order ships; this
+         remembers it, so lines picked today can only go up */
+      const ord = ingest.fullRows('orders');
+      if(ord){ try{ lines.observe(ord, Date.now()); }catch(e){ log('lines observe failed: ' + e.message); } }
       /* the task export is a full picture of today, so re-reading it replaces
          today's rollup rather than adding to it */
       const wh = ingest.fullRows('wh');
@@ -170,6 +195,13 @@ async function main(){
         try{
           if(pickers.observe(wh, today, (settings.get() || {}).wtAreaMap)) recommend.snapshot(today);
         }catch(e){ log('pickers: ' + e.message); }
+        /* the packer page: lines per packer and what flowed into each
+           bench, off the same export */
+        try{ packhist.observe(wh, today); }catch(e){ log('packlines: ' + e.message); }
+        /* The first time this PC has a pack history at all, fetch the last
+           two months of it: one 60-day backfill, started once SAP has
+           answered a live pull, and never again (packlines/backfill.json). */
+        try{ packhist.autoBackfill(app); }catch(e){ log('packlines: ' + e.message); }
       }
       api.broadcast('data', { v, dv: dwell.version });
       cloud.schedule();
@@ -221,6 +253,7 @@ async function main(){
     if(stopping) return;            // a close can arrive twice; the first one counts
     stopping = true;
     if(app.sapwatch) app.sapwatch.stop();
+    if(app.awake) app.awake.stop();
     if(app.commands) app.commands.stop();
     log('shutting down' + (typeof why === 'string' && why ? ': ' + why : ''));
     if(!cloudMode) app.puller.stop();

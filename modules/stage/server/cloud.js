@@ -25,6 +25,27 @@ const winca = require('./winca');
 /* this PC's name in the feed; SLH_HOST_NAME stands in when two copies run on one PC for a test */
 function hostName(){ return process.env.SLH_HOST_NAME || require('os').hostname(); }
 
+/* A shift's worth of pull log on the cloud copy, built from 80-line pushes.
+   Lines are matched on their timestamp and text together, because a cycle
+   repeats the same message at different times and a restart can repeat the
+   same time with different messages. Overlap between pushes is the normal
+   case, so the join has to be by content and not by position. */
+const LOG_KEEP = 2000;
+function mergeLog(held, incoming){
+  held = Array.isArray(held) ? held : [];
+  if(!incoming.length) return held;
+  /* the overlap is at the end of what we hold, so only that end needs
+     indexing - a whole-ring index would be rebuilt on every push */
+  const tailSeen = new Set();
+  for(let i = Math.max(0, held.length - incoming.length * 4); i < held.length; i++){
+    const l = held[i]; tailSeen.add(String(l && l.t) + '\u0000' + String(l && l.msg));
+  }
+  const add = incoming.filter(l => !tailSeen.has(String(l && l.t) + '\u0000' + String(l && l.msg)));
+  if(!add.length) return held;
+  const out = held.concat(add);
+  return out.length > LOG_KEEP ? out.slice(out.length - LOG_KEEP) : out;
+}
+
 /* One place that knows how to talk to the copy: the key header, the
    timeout, and which certificates to trust. Trust what Windows trusts, so a
    network that inspects HTTPS still verifies properly instead of being waved
@@ -132,6 +153,9 @@ class CloudPush {
       version: a.version || null,     // which build the host runs, so the copy can say
       files: a.ingest.payload().files,
       dwell: a.dwell.payload(),
+      /* lines picked today as the host remembers them, because the copy
+         only ever holds the latest snapshot and would erode on its own */
+      linesSeen: a.lines ? a.lines.payload() : null,
       settings: a.settings.get(),
       puller: a.puller.status(),
       /* whether this PC can put SAP back by itself, and what happened the
@@ -139,6 +163,13 @@ class CloudPush {
          the host's own Admin page, which is the one screen you cannot reach
          when the host is the thing that is broken. */
       recovery: a.sapwatch ? a.sapwatch.status() : null,
+      /* a host that slept pulled nothing while it did, and the copy is
+         usually where somebody is looking when they find out */
+      awake: a.awake ? a.awake.status() : null,
+      deliveries: (a.puller && a.puller.deliveryStatus) ? a.puller.deliveryStatus() : null,
+      memory: { heapMb: Math.round(process.memoryUsage().heapUsed / 1048576),
+                rssMb: Math.round(process.memoryUsage().rss / 1048576),
+                limitMb: Math.round(require('v8').getHeapStatistics().heap_size_limit / 1048576) },
       /* the tail of the pull log, so the copy's Admin page can show why an
          export failed on the host without anyone walking over to that PC */
       pullerLog: a.puller.tail(80),
@@ -155,6 +186,11 @@ class CloudPush {
         return Object.keys(out).length ? out : null;
       })(),
       recSnap: (a.recommend && a.recommend.payload()) || null,
+      /* the packer page's shift blocks for the last few weeks, and the
+         settings they were built with; today's lines the copy rebuilds from
+         the task rows in this same push */
+      packHist: (a.packhist && a.packhist.recent(45)) || null,
+      packCfg: (a.packhist && a.packhist.settings()) || null,
       /* The year a month at a time, already worked out. The raw rollup for a
          year is megabytes and the copy would only add it up again; the digest
          is a few kilobytes and is the same arithmetic, so it goes up instead
@@ -402,6 +438,10 @@ class CloudStore extends EventEmitter {
       lastTree: null, st: { sap: {} }, viewers: () => 0
     };
     this.settings = { get(){ return self.data.settings; }, set(){ throw new Error('settings are managed on the host PC'); } };
+    this.lines = {
+      payload(){ return self.data.linesSeen || null; },
+      count(day){ const d = (self.data.linesSeen && self.data.linesSeen.days) || {}; return d[day] || 0; }
+    };
     this.restore();
   }
   /* What was on disk when this copy started. The sealed file first; failing
@@ -523,14 +563,26 @@ class CloudStore extends EventEmitter {
       this.files[k] = Object.assign(blank(), { status: f.status || 'not found', name: f.name || '', mtime: f.mtime || null, size: f.size || null, rowCount: f.rows || null, error: f.error || '', readAt: this.received, rows, full: rows });
     }
     this.data.dwell = p.dwell || this.data.dwell;
+    this.data.linesSeen = p.linesSeen || this.data.linesSeen || null;
     this.data.settings = p.settings || this.data.settings;
     this.data.puller = p.puller || this.data.puller;
     this.data.recovery = p.recovery || this.data.recovery || null;
+    this.data.awake = p.awake || this.data.awake || null;
+    this.data.deliveries = p.deliveries || this.data.deliveries || null;
+    this.data.memory = p.memory || this.data.memory || null;
     this.data.host = p.host || this.data.host;
     this.data.hostVersion = p.version || this.data.hostVersion || null;
     if(p.feeder && !this.data.feeder) this.data.feeder = p.feeder;     // the saved copy, read back at start
     if(p.standby && !this.data.standby) this.data.standby = p.standby;
-    this.data.pullerLog = Array.isArray(p.pullerLog) ? p.pullerLog : (this.data.pullerLog || []);
+    /* Each push carries the last 80 lines, and this used to replace what the
+       copy held - so the copy never knew more than about ninety seconds of a
+       busy cycle, and the one line that explains a restart ("exit code N,
+       starting again") had always rolled off before anyone read it. Twice on
+       27 Oct the host restarted and there was nothing left on the copy to say
+       why. So append what is new instead, and keep a working shift of it.
+       The push stays the same size; only the copy's memory grows. */
+    if(Array.isArray(p.pullerLog)) this.data.pullerLog = mergeLog(this.data.pullerLog, p.pullerLog);
+    else this.data.pullerLog = this.data.pullerLog || [];
     this.data.pickerDay = p.pickerDay || null;
     /* the recent rollup and the recommendation record: without these the
        copy only ever knows the days it was itself running for */
@@ -540,6 +592,8 @@ class CloudStore extends EventEmitter {
     if(p.monthly) this.data.monthly = p.monthly;
     this.data.recSnap = p.recSnap || null;
     this.data.pickerCfg = p.pickerCfg || null;
+    this.data.packHist = p.packHist || null;
+    this.data.packCfg = p.packCfg || null;
     this.data.newestFile = p.newestFile || null;
     this.data.sentAt = p.sentAt || null;
     this.derive();
@@ -574,3 +628,4 @@ function dwellCsv(completed){
 module.exports = { CloudPush, CloudStore };
 module.exports.fetchLatestBackup = fetchLatestBackup;
 module.exports.fetchBackupMeta = fetchBackupMeta;
+module.exports.mergeLog = mergeLog;

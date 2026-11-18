@@ -71,11 +71,51 @@ function Short($s){
   if($t.Length -gt 60){ return $t.Substring(0, 60) }
   return $t
 }
+# Names that contain a wanted word while meaning the opposite of it. An
+# Okta sign-in page offers 'Back to sign in', which contains 'sign in', and
+# pressing it walks the flow backwards away from the very form the recovery
+# needed - which is what happened on 27 Oct, logged as a success.
+$away = @('back','cancel','return to','go to','forgot','reset','unlock','help',
+          'other','another','different','switch','change','sign out','log out',
+          'sign up','create account','register','privacy','terms','cookie')
+# This app's own buttons. The Admin page sits in another tab of the same
+# browser, and once Edge has its accessibility tree switched on - which our
+# own repeated UIA queries do - a window-wide search reaches it. On 27 Oct
+# the ECC sign-in pressed 'Sign in to ECC' on our own Admin page, which
+# queued another sign-in, which bounced off the one already running:
+#   command ecc-signin from the Admin page: refused - already signing in
+# The scan is scoped to the focused document now, and these are refused on
+# top of that, because a clicker that can drive its own UI is a loop waiting
+# to happen whatever the scope says.
+$never = @('sign in to ecc','restart sap','restart the service','pull from sap now',
+           'back up now','take over','start','stop','save configuration')
+function Is-Ours($name){
+  $low = ([string]$name).Trim().ToLower()
+  foreach($n in $never){ if($low -eq $n){ return $true } }
+  return $false
+}
 function Matches-Wanted($name){
   $low = ([string]$name).Trim().ToLower()
   if(-not $low){ return $false }
-  foreach($n in $wanted){ if($low -eq $n -or $low.Contains($n)){ return $true } }
-  return $false
+  if(Is-Ours $low){ return $false }
+  $hit = $false
+  foreach($n in $wanted){ if($low -eq $n){ return $true } if($low.Contains($n)){ $hit = $true } }
+  if(-not $hit){ return $false }
+  # an exact name is trusted whatever it says; a substring match is not
+  foreach($n in $away){ if($low.Contains($n)){ return $false } }
+  return $true
+}
+# so the log says a control was seen AND deliberately left alone, rather
+# than leaving "nothing matched" to look like the page offered nothing
+function Why-Skipped($name){
+  $low = ([string]$name).Trim().ToLower()
+  if(-not $low){ return '' }
+  foreach($n in $wanted){
+    if($low -ne $n -and $low.Contains($n)){
+      foreach($a in $away){ if($low.Contains($a)){ return " - looks like '$n' but points away from it, left alone" } }
+    }
+  }
+  return ''
 }
 function Browser-Windows {
   $out = @()
@@ -106,6 +146,25 @@ function Press($el){
   }catch{}
   return $false
 }
+# The page the browser is actually showing, as a search root. A browser
+# window's descendants span every open tab, so searching the window presses
+# things on pages nobody opened. The focused element belongs to the active
+# tab, so walk up from it to its Document and search only inside that.
+function Focused-Document($w){
+  try{
+    $f = $AE::FocusedElement
+    if(-not $f){ return $null }
+    if($f.Current.ProcessId -ne $w.El.Current.ProcessId){ return $null }
+    $walk = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $el = $f
+    for($i = 0; $i -lt 40 -and $el; $i++){
+      if($el.Current.ControlType -eq $CT::Document){ return $el }
+      if($el.Current.ControlType -eq $CT::Window){ return $null }
+      $el = $walk.GetParent($el)
+    }
+  }catch{}
+  return $null
+}
 function Front($w){
   try{
     [void][Slh.Fg]::ShowWindow($w.Hwnd, 9)        # restore it if it was minimised
@@ -117,6 +176,12 @@ function Front($w){
 
 $deadline = (Get-Date).AddSeconds([Math]::Max(3, $WaitSec))
 $sawWindow = $false
+# 'nothing matched' and 'matched but refused to be pressed' are different
+# findings and were reported as the same one. The ECC launcher page is the
+# second: Edge exposes its Document, named 'Launch SAP GUI', and a Document
+# has neither Invoke nor a default action, so the name matched and the press
+# went nowhere while the log said the page offered nothing.
+$matchedButDead = @()
 
 while((Get-Date) -lt $deadline){
   $wins = Browser-Windows
@@ -147,9 +212,10 @@ while((Get-Date) -lt $deadline){
         $name = ''; $kind = ''
         try{ $name = Short $f.Current.Name }catch{}
         try{ $kind = $f.Current.ControlType.ProgrammaticName -replace 'ControlType\.','' }catch{}
-        if($name){ [void]$seen.Add("$kind '$name' (has the focus)") }
+        if($name){ [void]$seen.Add("$kind '$name' (has the focus)$(Why-Skipped $name)") }
         if(Matches-Wanted $name){
           if(Press $f){ Write-Output "pressed '$name' in $($w.Proc) ($($w.Title))"; exit 0 }
+          if($matchedButDead -notcontains "$kind '$name'"){ $matchedButDead += "$kind '$name'" }
         }
         # a form with the cursor in a box is a form that Enter submits,
         # which is the other thing a person does on a page like this
@@ -165,20 +231,28 @@ while((Get-Date) -lt $deadline){
     }
 
     # ---- 2. the page itself, where the browser publishes it -------------
-    try{
+    #  Rooted at the active tab's document, never at the window: the window
+    #  owns every tab, and one of ours is usually the board's Admin page.
+    #  (the root is found outside the try: `continue` from inside one is a
+    #   PowerShell 5.1 wobble not worth betting a recovery on)
+    $root = Focused-Document $w
+    if($root){
+     try{
       $btn  = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $CT::Button)
       $link = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $CT::Hyperlink)
       $cond = New-Object System.Windows.Automation.OrCondition($btn, $link)
-      foreach($el in $w.El.FindAll($TS::Descendants, $cond)){
+      foreach($el in $root.FindAll($TS::Descendants, $cond)){
         $name = ''
         try{ $name = Short $el.Current.Name }catch{}
         if(-not $name){ continue }
-        [void]$seen.Add($name)
+        [void]$seen.Add($name + (Why-Skipped $name))
         if(-not (Matches-Wanted $name)){ continue }
         try{ if($el.Current.IsOffscreen){ continue } }catch{}
         if(Press $el){ Write-Output "pressed '$name' in $($w.Proc) ($($w.Title))"; exit 0 }
+        if($matchedButDead -notcontains "'$name'"){ $matchedButDead += "'$name'" }
       }
-    }catch{}
+     }catch{}
+    }
   }
   Start-Sleep -Milliseconds 1500
 }
@@ -188,5 +262,11 @@ if($seen.Count){
   Write-Output ("what the window offered: " + ($list -join ' | '))
 }
 if(-not $sawWindow){ Write-Output 'no browser window was open to press anything in'; exit 2 }
+if($matchedButDead.Count){
+  Write-Output ("the page offered " + ($matchedButDead -join ', ') +
+    " by the right name, but it would not take a press - the browser is exposing the page itself and not its buttons, " +
+    "so there is nothing here a click can reach. Somebody has to open this tile by hand once.")
+  exit 4
+}
 Write-Output 'nothing on the page matched the names to press'
 exit 3

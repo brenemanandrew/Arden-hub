@@ -277,8 +277,13 @@ function taskColumns(rows){
   return (rows[hIdx] || []).map(x => String(x == null ? '' : x).trim()).filter(Boolean);
 }
 /* shiftOf(hour) -> shift name comes from the schedule (server/schedule.js);
-   this only needs to know which shift a pick belongs to */
-function computePickers(rows, areaMapText, todayKey, lineKeys, shiftOf){
+   this only needs to know which shift a pick belongs to.
+   acts: which activity codes get the full treatment - per hour, per line,
+   per area. PICK alone unless told otherwise. The same pass run with the
+   packing code instead is what the packer figures are: a pack confirmation
+   is a task with a name and a time like any other, and "lines an hour" is
+   the same arithmetic whichever end of the floor it is done at. */
+function computePickers(rows, areaMapText, todayKey, lineKeys, shiftOf, acts){
   const hIdx = headerIndex(rows, ['warehouse task'], 12);
   if(hIdx < 0) throw new Error('no Warehouse Task header');
   const H = norm(rows[hIdx]);
@@ -296,6 +301,7 @@ function computePickers(rows, areaMapText, todayKey, lineKeys, shiftOf){
     .map(p => ({ prefix: p[0].trim().toUpperCase(), area: p[1].trim() })).sort((a, b) => b.prefix.length - a.prefix.length);
   const areaOf = st => { const r = rules.find(x => st.indexOf(x.prefix) === 0); return r ? r.area : 'Other'; };
   const starts = typeof shiftOf === 'function' ? shiftOf : null;
+  const counted = (Array.isArray(acts) && acts.length ? acts : ['PICK']).map(a => String(a).trim().toUpperCase()).filter(Boolean);
   const blank = who => ({ who, total: 0, byArea: {}, times: [], evt: [], firstH: null, lastH: null, lineSet: null, lines: 0, hourPicks: {}, hourLines: {}, shifts: {},
                           /* everything they confirmed that was not a pick:
                              how many of each, and when. Four rows in five of
@@ -347,7 +353,7 @@ function computePickers(rows, areaMapText, todayKey, lineKeys, shiftOf){
     /* the same again for the shift it fell in, so a shift can be shown on
        its own with numbers that are exact rather than a share */
     const sub = starts ? (rec.shifts[starts(h)] || (rec.shifts[starts(h)] = blank(who))) : null;
-    if(act !== 'PICK'){ other(rec, h, act); if(sub) other(sub, h, act); continue; }
+    if(counted.indexOf(act) < 0){ other(rec, h, act); if(sub) other(sub, h, act); continue; }
     const area = areaOf(cType >= 0 ? String(r[cType] == null ? '' : r[cType]).trim().toUpperCase() : '');
     const key = lineCols.length ? lineCols.map(ci => String(r[ci] == null ? '' : r[ci]).trim()).join('\u0001') : '';
     bump(rec, h, area, key);

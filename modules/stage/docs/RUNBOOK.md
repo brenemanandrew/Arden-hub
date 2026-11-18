@@ -44,6 +44,76 @@ has to be signed in afterwards.
 
 ---
 
+## A2 — The PC went to sleep
+
+**Looks like:** a hole in the day and nothing else wrong. The board says
+**"The host PC slept for N hours - picks in that time are missing"**. Wake it,
+log in, and everything reports healthy within a minute: the pull resumes, the
+files go fresh, the numbers carry on from where they are. Only the hole is
+left, and nothing but this banner mentions it.
+
+**Why:** a sleeping PC pulls nothing. This happened over the weekend of
+25 Oct 2026 - the screen went off, the machine slept behind it, and the pull
+stopped until somebody woke it.
+
+**Fix:** nothing to do. The service asks Windows to keep this PC awake for as
+long as it runs, and sets the power scheme to never sleep, hibernate or blank
+the screen on mains power. Both are re-applied hourly, because a Windows
+update or a policy refresh can put the old scheme back without saying so. The
+banner clears itself after a day.
+
+**Check it is actually holding:** Settings → SAP pull, under the SAP recovery
+line. It says whether Windows took the request, what the power scheme is set
+to, and whether this PC has slept since the service started.
+
+**What this cannot do, and needs IT:**
+
+* **A lock screen forced by group policy.** The machine will still lock. That
+  is usually harmless - the SAP session keeps running behind the lock - but if
+  the pull stops when it locks rather than when it sleeps, the GPO is the
+  cause and only IT can change it.
+* **A policy that forces sleep.** A managed sleep policy outranks both levers
+  here. If the banner keeps appearing while Settings says the request is held,
+  that is what is happening.
+* **Logging in after a reboot.** See **A**; autologon is still IT's call.
+
+---
+
+## A3 — The service ran out of memory and stopped
+
+**Looks like:** the board goes stale with no warning and nothing else wrong -
+SAP fine, files fine, the PC awake. On the host PC the black service window
+has stopped scrolling and ends with:
+
+```
+FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory
+```
+
+**Why:** Node gives itself a memory ceiling - about 2 GB by default - and
+stops dead when it reaches it. On 26 Oct 2026 the service hit it at 18:11
+reading a WHTask export of 31,644 rows, and the window then sat on "press any
+key" until somebody walked past at 19:40. Ninety minutes stale over a fault
+that takes thirty seconds to recover from.
+
+**Fix:** nothing to do any more. The window is a supervisor: if the service
+falls over it starts it again after ten seconds and says so. A deliberate
+stop - Ctrl-C, or a newer copy taking over - still leaves it down, because
+restarting then would fight the copy that just took the port. The ceiling is
+also raised to 4 GB.
+
+**If it keeps happening:** the ceiling can be changed without an edit. Put a
+number of megabytes in `heap.txt` beside `Start Staging Lane Health.cmd` -
+lower it on a PC with 8 GB of RAM, raise it on one with 32 GB - and restart.
+
+**Watch it climb:** the pull log now says `memory: the service is holding
+N MB of M MB` once per 250 MB, and Admin shows the same figure. If it climbs
+all shift and never comes down, that is a leak and it is worth reporting with
+the log, because the crash on 26 Oct reached 2 GB in about two hours and the
+cause has not been found - the export reader, the task memory and the lines
+memory were all measured at well under 100 MB and cleared.
+
+---
+
 ## B — The service isn't running
 
 **Looks like:** the board won't load at all; browser says it can't connect.
@@ -76,6 +146,46 @@ is why recovery stopped — nothing is broken.
 
 *Code 4 specifically* means SAP is fine but `/SCWM/MON` wouldn't open —
 usually a SAP-side permission or transport change. That one needs a person.
+
+---
+
+## C2 — The dollar tiles are blank (ECC is signed out)
+
+**Looks like:** the board is healthy, pickers and lanes are moving, but the two
+dollar tiles sit blank. Pull log says *ECC: no SAP session would open VL06O*.
+
+**Why it is separate from C:** the board runs on EWM (SCM). The dollar figures
+come from VL06O, which only exists in ECC. Those are two different Okta tiles
+and two different SAP connections, so EWM can be perfectly healthy with nobody
+signed in to ECC at all. A blank dollar tile is never a sign the board is sick.
+
+**What the app does:** when the delivery pull finds no ECC session it asks for
+a sign-in by itself, and there is a **Sign in to ECC** button on the Admin page.
+The log then lists every session signed in on the PC, so you can see what it
+found.
+
+**What it cannot do:** the ECC tile lands on a page titled *Launch SAP GUI*,
+and Edge does not hand that page's buttons to Windows automation — only the
+page itself, which cannot be clicked. So the automatic sign-in gets as far as
+opening the tile and stops there. The log says so in as many words:
+
+> the page offered Document 'Launch SAP GUI' by the right name, but it would
+> not take a press — the browser is exposing the page itself and not its
+> buttons
+
+**Fix:** on the host PC, open the ECC tile by hand and let SAP GUI start. The
+pull finds that session on its own — dollars come back on the next delivery
+pull, within 30 minutes.
+
+Be aware it is **not remembered**. Only a shortcut the app downloaded itself
+gets saved against ECC, so a session you opened by hand lasts until the next
+reboot or logoff and then somebody has to click the tile again. There is no
+way round that today.
+
+**If the session list comes back empty** — *SAP reported N connection(s) but not
+one session could be read* — SAP GUI scripting is refusing to enumerate. Restart
+SAP GUI on the host PC; if it persists it is a SAP-side scripting setting, not
+this app.
 
 ---
 

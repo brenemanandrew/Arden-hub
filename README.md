@@ -16,10 +16,10 @@ Node standard library only, no build step, one Fly machine, data on one volume.
 |---|---|---|
 | **Shift** (`/`) | The home page. Four step cards, Pick, Pack, Stage, Ship, each with one hero number and the two or three figures under it; what needs attention, ranked; what to clear next; pace by the hour; the feed pills. | `/api/shift`, built from the modules' own APIs and cached 15 s |
 | **Pick** (`/stage/pickers`) | Picks against target by person, this shift, today, 7 or 30 days. The pickers tab of Staging Lane Health. | stage module |
-| **Pack** (`/pack/pack`) | The pack board: units and lines off the benches, pace against the day before, bench by hour. | pack module |
+| **Pack** (`/pack/pack`) | The pack board: units and lines off the benches, pace against the day before, bench by hour. Beside it, Packer performance (`/stage/packers`): lines per packer, lines an hour, what is flowing into each bench. | pack module, stage module |
 | **Stage** (`/stage/tv`) | The lane board: floor TV, ops view, classic and phone views. | stage module |
 | **Ship** (`/ship`) | Orders out of the door by the hour, totes out, and what they were worth once the two ECC value exports are switched on. | stage module `/api/board` |
-| **People** (`/people`) | Weekend Overtime kiosk (its own app), picker review, people, months. | links and the stage module |
+| **People** (`/people`) | The same questions for every crew. Pickers: performance, over time, review, months (stage module). Packers: performance (stage module) and **Packers over time** (`/people/packers`), one row per packer over a week, a month or a quarter, built by the hub from the module's own shift blocks. Weekend Overtime stays its own app. | stage module, `lib/packpeople.js` |
 | **Improve** (`/improve`) | The CI idea board (its own app), the pick standards, the definitions. | links and the stage module |
 | **System** (`/system`) | The health board: both modules and every outside dashboard checked once a minute, a week of history, what changed. | `lib/checker.js` |
 
@@ -35,11 +35,12 @@ and anything loaded in an iframe are served bare, as the module wrote them.
 | `lib/modules.js` | starts the two modules as child processes, restarts them when they die, proxies `/stage/...` and `/pack/...`, rewrites their root-absolute links, injects the section bar |
 | `lib/shell.js` | the section bar, the shared page frame, which section a module page belongs to |
 | `lib/shift.js` | builds the Shift model from `/stage/api/board`, `/stage/api/pickers`, `/stage/api/status`, `/pack/api/pack`, `/pack/api/health` |
-| `lib/sections.js` | Shift, Ship, People, Improve and the "module is down" page |
+| `lib/sections.js` | Shift, Ship, People, Packers over time, Improve and the "module is down" page |
+| `lib/packpeople.js`, `lib/packpeople-client.js` | folds the stage module's pack shift blocks (`/stage/api/packers`) into one row per packer; the page script for `/people/packers` |
 | `lib/pages.js` | the sign-in page and the health board |
 | `lib/checker.js` | asks every dashboard how it is, keeps samples and events, works out uptime and answer times |
 | `lib/auth.js` | the door: PIN, signed 180-day cookie, lockouts, "sign out everywhere" |
-| `modules/stage/` | Staging Lane Health, build `64c5a53` (see `modules/UPSTREAM.md`) |
+| `modules/stage/` | Staging Lane Health, build `7667e4d+packers-d 2026-11-05`, the same build the live staging-lane-health.fly.dev copy runs (see `modules/UPSTREAM.md`) |
 | `modules/pack/` | Arden Pack, build `ac3544a` |
 | `dashboards.json` | the outside links (`links`) and what the System board checks |
 | `tools/make-secrets.js` | makes the Fly secrets (PIN hash, session secret) |

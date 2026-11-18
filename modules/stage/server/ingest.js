@@ -102,6 +102,17 @@ class Ingest extends EventEmitter {
     }catch(e){ this.log('ingest error: ' + (e && e.message)); }
     this.reading = false;
     if(changed){
+      /* The task export is handed back with the confirmations a narrow
+         window has lost put back in, before anything reads it - the
+         rollup, the board, the quad, the shift report and the cloud copy
+         all take their rows from here, so none of them has to know. */
+      const w = this.files.wh;
+      if(this.augment && w && w.status === 'ok' && w.full){
+        try{
+          const out = this.augment(w.full);
+          if(out && out !== w.full){ w.full = out; w.rows = out; w.rowCount = out.length - 1; }
+        }catch(e){ this.log('tasks: could not put the missing confirmations back: ' + e.message); }
+      }
       this.version++;
       this.derive();
       this.emit('change', this.version);

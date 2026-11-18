@@ -581,3 +581,66 @@ and carries every fix that script accumulated. It has **not yet run against a
 live SAP system**; the first run on the host will confirm the COM calls. Every
 step logs its own failure to the Admin log, and the monitor tree can be read
 from Admin to fix node keys without editing code.
+
+
+## Packer performance (`/packers`)
+
+Lines per packer, lines an hour, and what flowed into each pack station,
+built from the same warehouse task export the picker page reads. Nothing
+extra is pulled: the task pull already asks SAP for every task created in
+the last few days, and the pack station's own tasks are in it.
+
+**What a line is.** When a packer takes product out of a pick tote and puts
+it in a shipping carton at a bench, EWM writes a product warehouse task
+(process type 3040 at Arden) whose source and destination bin are the SAME
+bench (PK13 to PK13), confirmed by the packer, with the carton in "Dest.
+Handling Unit". One of those is one product packed into one carton: a pack
+line. The same product into the same carton in two scans is one line. The
+same move with only a source handling unit is the tote being opened; a
+handling-unit task landing on a bench from anywhere else is work arriving;
+ZLOD is the carton leaving for LOADING.
+
+**Lines per hour** divides lines by active hours: every gap between one
+person's confirmations counts up to 30 minutes, the last scan is worth a
+minute, capped at 6.5 h a shift. Under an hour of activity ranks last on the
+leaderboard. Shifts follow the working week set on the picker page.
+
+**Work arriving at each pack station** is one bar per bench, split by the
+kind of unit: heavy (200 lb and over, which is truck-pack work), multi-line
+tote (two or more products came out of it into one box), single-line tote,
+pre-packed carton or pallet, and not unpacked yet. Weight and unit type are
+on the arriving task's own row; the line count comes from the unpack rows.
+
+**Delivery and order counts are a floor.** A line is traced to its delivery
+through the tote's picks, and the pull only holds picks created inside its
+window, so the page prints the share of lines whose delivery is known.
+Lines and lines per hour never depend on the trace.
+
+**History.** Every shift the export shows is kept as a block in
+`<dataDir>\packlines\history.json`; a shift already on file is only replaced
+by a fuller reading. The first time a host PC has no pack history, it runs a
+one-time 60-day backfill (the same Admin backfill, 7 days an export) once
+the live pull has read an export with SAP answering; the marker is
+`packlines\backfill.json`. Every later Admin backfill files pack shifts too.
+The cloud copy is sent the last 45 days of blocks in the push and rebuilds
+today's lines from the task rows the push carries.
+
+**Settings** (`packlines` in config.json, all optional): `windowMin` (30),
+`shiftHours` (defaults to the picker page's day hours, 6.5), `heavyLb`
+(200), `truckBins` (`PK01-PK06`), `hideBins`, `backfillDays` (60).
+
+
+**Productive time** (added 5 Nov 2026) is the picker page's measure, so the two pages agree: every
+confirmation counts the person as working for the next 30 minutes, overlapping windows merge,
+breaks and closed time from the schedule are taken out (unless that cut would erase most of a
+real day, when the schedule is wrong for that person and the raw windows stand), and the result
+is held against 6.5 h a shift, at most 100%, green from 75% (`prodFloor`). Lines per hour use
+the same active hours. A packer's detail shows the strip: pale band = credited time, dark ticks =
+scans, orange = breaks, hatched = closed.
+
+**The ECC delivery pull was taken out of the cycle the same day.** Nothing on these boards reads
+the VL06O exports any more; `pull.deliveries.enabled` defaults to off and the cycle never calls
+it. The driver still has the `del` action for a manual run.
+
+Exports: `/api/export/packers.csv` (one row per packer per shift) and
+`/api/export/packers.json`; both take `?days=`.

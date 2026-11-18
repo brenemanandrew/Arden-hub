@@ -30,6 +30,17 @@ Dim WhFile      : WhFile      = Arg("WhFile", "WHTask.XLSX")
 Dim SapDelFile  : SapDelFile  = Arg("SapDelFile", "SAP Deliveries.TXT")
 Dim SapPgiFile  : SapPgiFile  = Arg("SapPgiFile", "SAP PGI.TXT")
 Dim DelVariant  : DelVariant  = Arg("DelVariant", "ARDEN_OPEN_DEL")
+' The shipped-today list. A different variant, not a different screen: both
+' are the general delivery list, one filtered to what is still open and one
+' to what has gone out.
+Dim PgiVariant  : PgiVariant  = Arg("PgiVariant", "ARDENMASTERPGI")
+' List Outbound Deliveries has its own transaction code; the VL06O menu is
+' only a row of buttons on top of it. DelButton is the way back if a system
+' does not carry VL06F.
+Dim DelTcode    : DelTcode    = Arg("DelTcode", "/nvl06f")
+Dim DelButton   : DelButton   = Arg("DelButton", "btnBUTTON_8")
+' What the actual goods-issue date field is called, in the order to try.
+Dim GiDateFields : GiDateFields = Arg("GiDateFields", "IT_WADAT_IST,IT_WTIST,IT_WADAT")
 Dim DelLayout   : DelLayout   = Arg("DelLayout", "")
 Dim PgiLayout   : PgiLayout   = Arg("PgiLayout", "")
 Dim Warehouse   : Warehouse   = Arg("Warehouse", "0103")
@@ -618,11 +629,13 @@ Function ClearSelection(rootId)
 End Function
 Sub WalkClear(el, ByRef cleared, ByRef n, depth)
   On Error Resume Next
-  Dim kids, i, c, t, nm, kind, up
+  Dim kids, i, c, t, nm, kind, up, kCount
   If depth > 4 Or n > 60 Then Exit Sub
   Set kids = el.Children
   If Err.Number <> 0 Then Err.Clear : Exit Sub
-  For i = 0 To kids.Count - 1
+  kCount = 0 : kCount = kids.Count
+  If Err.Number <> 0 Then Err.Clear : Exit Sub
+  For i = 0 To kCount - 1
     Set c = kids.Item(i) : Err.Clear
     kind = "" : kind = c.Type : Err.Clear
     If kind = "GuiCTextField" Or kind = "GuiTextField" Then
@@ -660,11 +673,13 @@ Function ScreenFilters(rootId)
 End Function
 Sub WalkFilters(el, ByRef out, ByRef n, depth)
   On Error Resume Next
-  Dim kids, i, c, t, nm, kind
+  Dim kids, i, c, t, nm, kind, kCount
   If depth > 4 Or n > 40 Then Exit Sub
   Set kids = el.Children
   If Err.Number <> 0 Then Err.Clear : Exit Sub
-  For i = 0 To kids.Count - 1
+  kCount = 0 : kCount = kids.Count
+  If Err.Number <> 0 Then Err.Clear : Exit Sub
+  For i = 0 To kCount - 1
     Set c = kids.Item(i) : Err.Clear
     kind = "" : kind = c.Type : Err.Clear
     If kind = "GuiCTextField" Or kind = "GuiTextField" Or kind = "GuiComboBox" Then
@@ -895,14 +910,55 @@ End Function
 Function PickEcc()
   On Error Resume Next
   PickEcc = False
-  Dim ci, si, conn, sess, tc
-  For ci = 0 To application.Children.Count - 1
+  Dim ci, si, conn, sess, tc, ewmSess, ewmConn, sysName, cli, usr, at, seen, cCount, sCount, countWhy
+  ' AttachAndPick has left `session` on the EWM monitor. Typing /nvl06o into
+  ' that one can only ever fail - EWM has no VL06O - and it drags the session
+  ' the pull depends on off the monitor on the way. That was harmless while
+  ' this ran only inside a recovery, which restarts the cycle anyway. It
+  ' stopped being harmless when it could be asked for from a button while
+  ' the floor was running: the probe retries for three minutes, and a pull
+  ' landing in that window finds its session somewhere it did not leave it.
+  ' So the pull's own session is read and left alone.
+  Set ewmSess = session : Set ewmConn = connection
+  seen = ""
+  ' .Count raises here on some PCs, and under On Error Resume Next the For
+  ' limit then evaluates to Empty - 1 = -1, so the loop never runs and this
+  ' printed "sessions signed in on this PC:" with nothing after it. Every
+  ' other walk in this file guards the count into a local first; this one
+  ' did not, which is why the diagnostic said nothing on 27 Oct.
+  cCount = 0 : cCount = application.Children.Count
+  If Err.Number <> 0 Then
+    cCount = 1 : countWhy = "SAP would not say how many connections are open (" & Err.Description & ")"
+    Err.Clear
+  Else
+    countWhy = "SAP reported " & cCount & " connection(s)"
+  End If
+  For ci = 0 To cCount - 1
     Set conn = Nothing : Set conn = application.Children(ci)
+    If Err.Number <> 0 Then Err.Clear
     If Not conn Is Nothing Then
-      For si = 0 To conn.Children.Count - 1
+      sCount = 0 : sCount = conn.Children.Count
+      If Err.Number <> 0 Then sCount = 1 : Err.Clear
+      For si = 0 To sCount - 1
         Set sess = Nothing : Set sess = conn.Children(si)
+        If Err.Number <> 0 Then Err.Clear
         If Not sess Is Nothing Then
-          If Not sess.Busy Then
+          ' what this session is, before touching it. When no session opens
+          ' VL06O the useful question is which systems are signed in at all,
+          ' and that answer was missing from the log entirely.
+          sysName = "" : cli = "" : usr = "" : at = ""
+          Err.Clear
+          sysName = sess.Info.SystemName : cli = sess.Info.Client
+          usr = sess.Info.User : at = sess.Info.Transaction
+          Err.Clear
+          seen = seen & " [" & ci & "." & si & " " & sysName & " client " & cli & _
+                 " user " & usr & " on " & at
+          If sess Is ewmSess Then
+            seen = seen & " - the pull's own session, left alone]"
+          ElseIf sess.Busy Then
+            seen = seen & " - busy]"
+          Else
+            seen = seen & "]"
             Set session = sess : Set connection = conn
             Err.Clear
             session.findById("wnd[0]/tbar[0]/okcd").text = "/nvl06o"
@@ -911,7 +967,7 @@ Function PickEcc()
             DismissPopups
             tc = "" : tc = Tcode() : Err.Clear
             If InStr(UCase(tc), "VL06") > 0 Then
-              Info "ECC: VL06O opened on connection " & ci & " session " & si
+              Info "ECC: VL06O opened on connection " & ci & " session " & si & " (" & sysName & " client " & cli & ")"
               PickEcc = True
               Exit Function
             End If
@@ -920,6 +976,18 @@ Function PickEcc()
       Next
     End If
   Next
+  ' nothing opened it: put the globals back exactly where AttachAndPick left them
+  Set session = ewmSess : Set connection = ewmConn
+  ' an empty list is itself a finding, so say which it is rather than
+  ' trailing off after the colon
+  If Len(seen) = 0 Then
+    ' cCount is 1 when the count itself failed, so saying "SAP reported 1
+    ' connection" there puts a number in the log that SAP never gave.
+    Info "ECC: " & countWhy & ", and not one session could be read, " & _
+         "so there is nothing here to open VL06O with."
+  Else
+    Info "ECC: sessions signed in on this PC:" & seen
+  End If
   ErrLog "ECC: no SAP session would open VL06O. The delivery value comes from ECC, not EWM, so an ECC session has to be logged in on this PC alongside the EWM one."
   Err.Clear
 End Function
@@ -959,61 +1027,128 @@ Function RunVl06Grid(fname, layout)
   RunVl06Grid = ExportGridTo(fname, "")
 End Function
 
+' Open the general delivery list and put a saved variant on it.
+'
+' VL06O is a menu of seven buttons and nothing else - it has no selection
+' fields of its own, so a variant loaded there lands on the wrong screen and
+' SAP says so quietly in the status bar ("Hints were identified"). Every
+' variant that matters belongs to a screen behind one of those buttons, and
+' the one we want - List Outbound Deliveries, titled "General Delivery List"
+' - is its own transaction. So go straight to it and skip the menu, the
+' button index, and the whole question of which button is BUTTON_6 today.
+Function OpenDelList()
+  On Error Resume Next
+  OpenDelList = False
+  session.findById("wnd[0]/tbar[0]/okcd").text = DelTcode
+  session.findById("wnd[0]").sendVKey 0
+  SleepMs SwitchMs
+  DismissPopups
+  Dim tc : tc = "" : tc = Tcode() : Err.Clear
+  If InStr(UCase(tc), "VL06") > 0 Then
+    OpenDelList = True
+    Exit Function
+  End If
+  ' a system that does not carry VL06F: fall back to the menu and the button
+  Warn "ECC: " & DelTcode & " did not open (SAP is in " & tc & "); going through the VL06O menu instead"
+  session.findById("wnd[0]/tbar[0]/okcd").text = "/nvl06o"
+  session.findById("wnd[0]").sendVKey 0
+  SleepMs SwitchMs
+  DismissPopups
+  Press "wnd[0]/usr/" & DelButton
+  SleepMs 900
+  DismissPopups
+  tc = "" : tc = Tcode() : Err.Clear
+  OpenDelList = (InStr(UCase(tc), "VL06") > 0)
+  Err.Clear
+End Function
+
+' Load one of the saved variants somebody already maintains, rather than
+' filling in a selection screen this script would then own.
+Function LoadVariant(name)
+  On Error Resume Next
+  LoadVariant = False
+  If Trim(name & "") = "" Then LoadVariant = True : Exit Function
+  Press "wnd[0]/tbar[1]/btn[17]"        ' get variant
+  SleepMs 800
+  If Exists("wnd[1]/usr/txtV-LOW") Then
+    session.findById("wnd[1]/usr/txtV-LOW").text = name
+    ' cleared on purpose: left filled in, the search only finds variants the
+    ' signed-in user created, and these were made by other people years ago
+    session.findById("wnd[1]/usr/txtENAME-LOW").text = ""
+    Press "wnd[1]/tbar[0]/btn[8]"
+    SleepMs 900
+    DismissPopups
+    LoadVariant = (Err.Number = 0)
+  Else
+    Warn "ECC: no variant dialog appeared for " & name & "; running whatever the screen already has"
+  End If
+  If Err.Number <> 0 Then
+    Warn "ECC: could not load variant " & name & ": " & Err.Description & ". Running whatever the selection screen already has."
+    Err.Clear
+  End If
+End Function
+
+' Put today into the actual goods-issue date.
+'
+' A variant remembers the date it was saved with. ARDENMASTERPGI carries
+' 09/11/2026 - the day somebody built it - so running it unchanged exports
+' that day for ever. The field is named differently on the general list than
+' on the goods-issue screen, and rather than bet the figure on one guess this
+' tries each and says which one it found, so the log answers the question on
+' a PC nobody is sitting at.
+Function SetGiDateToday()
+  On Error Resume Next
+  SetGiDateToday = False
+  Dim d, ids, i, lo, hi
+  d = SapDate(Date)
+  ids = Split(GiDateFields, ",")
+  For i = 0 To UBound(ids)
+    lo = "wnd[0]/usr/ctxt" & Trim(ids(i)) & "-LOW"
+    hi = "wnd[0]/usr/ctxt" & Trim(ids(i)) & "-HIGH"
+    If Exists(lo) Then
+      session.findById(lo).text = d
+      If Exists(hi) Then session.findById(hi).text = d
+      If Err.Number = 0 Then
+        Info "ECC: actual goods issue date " & d & " to " & d & " (field " & Trim(ids(i)) & ")"
+        SetGiDateToday = True
+        Exit Function
+      End If
+      Err.Clear
+    End If
+  Next
+  Warn "ECC: none of the goods issue date fields (" & GiDateFields & ") are on this screen, so the " & _
+       "variant's own saved date is being exported. That date is whatever day the variant was built, " & _
+       "not today, and the shipped figure will be wrong until this is fixed."
+  Err.Clear
+End Function
+
 ' The open book: every delivery not yet shipped, with its value. This is
 ' the one a picked-value figure is built from.
 Function RunSapDeliveries()
   On Error Resume Next
   RunSapDeliveries = False
-  session.findById("wnd[0]/tbar[0]/okcd").text = "/nvl06o"
-  session.findById("wnd[0]").sendVKey 0
-  SleepMs SwitchMs
-  DismissPopups
-  ' the saved selection somebody already maintains, rather than filling
-  ' in a selection screen this script would then own
-  If DelVariant <> "" Then
-    Press "wnd[0]/tbar[1]/btn[17]"        ' get variant
-    SleepMs 800
-    If Exists("wnd[1]/usr/txtV-LOW") Then
-      session.findById("wnd[1]/usr/txtV-LOW").text = DelVariant
-      session.findById("wnd[1]/usr/txtENAME-LOW").text = ""
-      Press "wnd[1]/tbar[0]/btn[8]"
-      SleepMs 900
-      DismissPopups
-    End If
-    If Err.Number <> 0 Then
-      Warn "ECC: could not load variant " & DelVariant & ": " & Err.Description & ". Running whatever the selection screen already has."
-      Err.Clear
-    End If
+  If Not OpenDelList() Then
+    ErrLog "ECC: could not open the outbound delivery list"
+    Err.Clear
+    Exit Function
   End If
+  LoadVariant DelVariant
   RunSapDeliveries = RunVl06Grid(SapDelFile, DelLayout)
 End Function
 
-' What actually left today, with its value and the time it went. The
-' Master Shift Report calls this yesterday's PGI because that is the
-' window it asks for; a board wants today.
+' What actually left today, with its value. The Master Shift Report calls
+' this yesterday's PGI because that is the window it asks for; a board wants
+' today, which is the one field this changes.
 Function RunSapPgi()
   On Error Resume Next
   RunSapPgi = False
-  session.findById("wnd[0]/tbar[0]/okcd").text = "/nvl06o"
-  session.findById("wnd[0]").sendVKey 0
-  SleepMs SwitchMs
-  DismissPopups
-  ' the goods-issue list rather than the open one
-  Press "wnd[0]/usr/btnBUTTON_6"
-  SleepMs 900
-  DismissPopups
-  Err.Clear
-  ' actual goods issue date, today to today
-  Dim d : d = SapDate(Date)
-  If Exists("wnd[0]/usr/ctxtIT_WTIST-LOW") Then
-    session.findById("wnd[0]/usr/ctxtIT_WTIST-LOW").text = d
-    If Exists("wnd[0]/usr/ctxtIT_WTIST-HIGH") Then session.findById("wnd[0]/usr/ctxtIT_WTIST-HIGH").text = d
-    Info "ECC: goods issue date " & d & " to " & d
+  If Not OpenDelList() Then
+    ErrLog "ECC: could not open the outbound delivery list for the shipped figure"
     Err.Clear
-  Else
-    Warn "ECC: no actual goods issue date field on this screen; exporting whatever it is set to"
-    Err.Clear
+    Exit Function
   End If
+  LoadVariant PgiVariant
+  SetGiDateToday
   RunSapPgi = RunVl06Grid(SapPgiFile, PgiLayout)
 End Function
 
@@ -1375,6 +1510,21 @@ Select Case Action
   Case "probe"
     rc = AttachAndPick()
     WScript.Quit rc
+  ' Is an ECC session signed in? The delivery value comes off VL06O in ECC,
+  ' which is a different Okta tile and a different connection from EWM, so
+  ' the EWM session being fine says nothing about it. Exit 5 means SAP is
+  ' there but no session would open VL06O.
+  '
+  ' PickEcc tries /nvl06o on each session in turn, so it leaves the EWM
+  ' session somewhere other than the monitor. That is harmless - every pull
+  ' cycle navigates there itself - but it is why this is asked for during a
+  ' recovery and not on the cycle.
+  Case "ecc"
+    rc = AttachAndPick()
+    If rc <> 0 Then WScript.Quit rc
+    DismissPopups
+    If PickEcc() Then WScript.Quit 0
+    WScript.Quit 5
   Case "tree"
     rc = AttachAndPick()
     If rc <> 0 Then WScript.Quit rc
