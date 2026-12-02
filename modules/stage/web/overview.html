@@ -53,6 +53,13 @@
   .c h2 .go{ margin-left:auto; font-size:12px; color:var(--amber); letter-spacing:.05em; border:1px solid #6a5220; border-radius:6px; padding:3px 8px; }
   .big{ font-size:64px; font-weight:900; letter-spacing:-.03em; line-height:1; font-variant-numeric:tabular-nums; }
   .big small{ font-size:26px; color:var(--ink2); font-weight:600; letter-spacing:0; }
+  /* the face on Picks completed: the classic board's four, by where the shift is heading */
+  #pickFace{ display:inline-block; vertical-align:-8px; margin-left:6px; }
+  .q-face{ width:58px; height:58px; display:block; }
+  .q-face .bg{ fill:var(--track); } .q-face .eye{ fill:#fff; } .q-face path{ stroke:#fff; }
+  .q-face.happy .bg{ fill:var(--ok); } .q-face.ok .bg{ fill:var(--pk); } .q-face.bad .bg{ fill:var(--crit); }
+  .q-face.ok .eye{ fill:#101417; } .q-face.ok path{ stroke:#101417; }
+  .q-face.none .bg{ fill:none; stroke:var(--mut); stroke-width:3; stroke-dasharray:6 6; }
   .sub{ color:var(--ink2); font-size:15px; margin-top:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .bar{ height:16px; border-radius:8px; background:var(--track); overflow:hidden; margin-top:12px; } .bar i{ display:block; height:100%; background:var(--ok); border-radius:8px; }
   .split{ display:flex; height:120px; } .split>div{ flex:1; padding:0 12px; min-width:0; } .split>div+div{ border-left:2px solid var(--ring); }
@@ -61,12 +68,12 @@
   .rep{ display:flex; align-items:center; gap:14px; margin-top:-4px; }
   .rep svg{ flex:0 0 auto; }
   .rep .rows{ min-width:0; flex:1; }
-  .rep .oc{ display:flex; gap:12px; font-size:12px; color:var(--ink2); font-weight:700; white-space:nowrap; }
-  .rep .oc b{ font-size:25px; color:var(--ink); margin-left:5px; font-variant-numeric:tabular-nums; }
-  .rep .rk{ display:grid; grid-template-columns:14px 1fr auto; gap:6px; align-items:center; font-size:14px; font-weight:800; color:var(--ink); margin-top:6px; white-space:nowrap; line-height:1.15; }
-  .rep .rk i{ width:11px; height:11px; border-radius:3px; display:inline-block; align-self:center; }
-  .rep .rk b{ color:var(--ink); font-size:19px; font-variant-numeric:tabular-nums; }
-  .rep .rk small{ color:var(--mut); font-weight:700; font-size:12px; display:block; }
+  .rep .oc{ display:grid; grid-template-columns:1fr 1fr; gap:4px 14px; }
+  .rep .oc span{ font-size:13px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--mut); }
+  .rep .oc b{ display:block; font-size:50px; line-height:1.02; font-weight:900; letter-spacing:-.03em; color:var(--ink); font-variant-numeric:tabular-nums; }
+  .rep .rk{ display:flex; gap:12px; flex-wrap:wrap; font-size:13px; font-weight:700; color:var(--ink2); margin-top:10px; white-space:nowrap; }
+  .rep .rk i{ width:10px; height:10px; border-radius:3px; display:inline-block; margin-right:5px; vertical-align:-1px; }
+  .rep .rk b{ font-variant-numeric:tabular-nums; }
   .na{ color:var(--mut); font-size:15px; line-height:1.4; margin-top:10px; }
 
   .lanes{ position:absolute; top:44px; left:18px; right:18px; bottom:14px; display:grid; grid-template-columns:repeat(10,1fr); grid-auto-rows:minmax(0,1fr); gap:6px; }
@@ -159,9 +166,9 @@
   </div>
   <div class="c" data-go="/pickers" id="cPick">
     <h2>Picks completed <span class="go">PICKERS &rsaquo;</span></h2>
-    <div class="big"><span id="pickN">-</span> <small id="pickG"></small> <span id="pickFace" style="font-size:44px"></span></div>
+    <div class="big"><span id="pickN">-</span> <small id="pickG"></small> <span id="pickFace"></span></div>
     <div class="bar"><i id="pickBar" style="width:0"></i></div><div class="sub" id="pickS">&nbsp;</div>
-    <div class="help"><b>Picks completed</b>Confirmed pick tasks this shift against the day's goal (Settings, goal lines; 2,500 until set). The face is happy when the shift is on pace to make it. Opens the picker report.</div>
+    <div class="help"><b>Picks completed</b>Confirmed pick tasks this shift against the day's goal (Settings, goal lines; 2,500 until set). The face follows where the shift is heading: green smile for 86% of the goal or better, amber flat for 31 to 85%, red frown for 30% or less, an empty ring before the first pick. Opens the picker report.</div>
   </div>
   <div class="c" data-go="/ops" id="cProg">
     <h2>In progress <span class="go">OPS &rsaquo;</span></h2>
@@ -299,16 +306,17 @@ function replCard(b, rep){
       (on > 0 ? '<circle cx="60" cy="60" r="' + rad + '" fill="none" stroke="' + colour + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-dasharray="' + on.toFixed(1) + ' ' + (C - on).toFixed(1) + '" transform="rotate(-90 60 60)"/>' : '');
   };
   const pctCol = p => p == null ? 'var(--ink)' : p >= 100 ? 'var(--ok)' : p >= 85 ? 'var(--warn)' : 'var(--crit)';
-  const row = (x, colour, name) => '<div class="rk"><i style="background:' + colour + '"></i><span>' + name + '<small>' +
-    (x && x.rate != null ? x.rate + ' of ' + x.target + ' an hour' : 'no rate yet') + '</small></span><b style="color:' + pctCol(x && x.pct) + '">' + (x && x.pct != null ? x.pct + '%' : '-') + '</b></div>';
-  $('replBody').innerHTML = '<div class="rep"><svg width="118" height="118" viewBox="0 0 120 120">' +
+  /* the racks keep one small line: which ring is which, and its percent. The
+     rates themselves are on the replen report, a tap away. */
+  const key = (x, colour, name) => '<span title="' + (x && x.rate != null ? x.rate + ' of ' + x.target + ' an hour' : 'no rate yet') + '"><i style="background:' + colour + '"></i>' + name +
+    ' <b style="color:' + pctCol(x && x.pct) + '">' + (x && x.pct != null ? x.pct + '%' : '-') + '</b></span>';
+  $('replBody').innerHTML = '<div class="rep"><svg width="124" height="124" viewBox="0 0 120 120">' +
     ring(50, 11, g.fp, 'var(--fp)', 'var(--fpT)') + ring(35, 11, g.pl, 'var(--pl)', 'var(--plT)') +
     '<text x="60" y="' + (sd ? 62 : 66) + '" text-anchor="middle" font-size="19" font-weight="900" fill="' + pctCol(sd && sd.pct) + '">' + (sd && sd.pct != null ? sd.pct + '%' : '-') + '</text>' +
     (sd ? '<text x="60" y="74" text-anchor="middle" font-size="7.5" font-weight="800" fill="var(--mut)">OF STANDARD</text>' : '') + '</svg>' +
-    '<div class="rows"><div class="oc"><span>Open<b>' + n0(r.open) + '</b></span><span>Complete<b>' + n0(r.complete) + '</b></span></div>' +
-    (sd ? row(g.fp, 'var(--fp)', 'Forward pick') + row(g.pl, 'var(--pl)', 'P007') +
-          '<div class="rk" style="grid-template-columns:1fr"><small>' + sd.crew + ' on replen · ' + sd.workHours + ' h earned in ' + sd.activeHours + ' h</small></div>'
-        : '<div class="rk" style="grid-template-columns:1fr"><small>' + esc(rep && rep.available ? 'No rate: the export has no destination storage type.' : 'Rates are loading.') + '</small></div>') +
+    '<div class="rows"><div class="oc"><span>Open<b style="color:var(--amber)">' + n0(r.open) + '</b></span><span>Complete<b>' + n0(r.complete) + '</b></span></div>' +
+    (sd ? '<div class="rk">' + key(g.fp, 'var(--fp)', 'Fwd pick') + key(g.pl, 'var(--pl)', 'P007') + '</div>'
+        : '<div class="rk">' + esc(rep && rep.available ? 'No rate: the export has no destination storage type.' : 'Rates are loading.') + '</div>') +
     '</div></div>';
 }
 
@@ -388,9 +396,19 @@ function pickCards(b, pick){
   $('pickBar').style.width = pct.toFixed(0) + '%';
   let proj = null;
   if(live && live.end > live.start){ const el = Math.max(0.25, live.nowH - live.start), len = live.end - live.start; if(live.nowH < live.end) proj = Math.round(done / el * len); }
-  const onPace = proj == null ? done >= goal : proj >= goal;
-  $('pickFace').textContent = onPace ? '\u{1F642}' : '\u{1F610}';
-  $('pickBar').style.background = onPace ? 'var(--ok)' : 'var(--warn)';
+  /* The classic board's faces - empty ring, red frown, amber flat, green
+     smile, at the same 30 and 85 lines - but read off where the shift is
+     heading rather than how much of the goal is done so far. Done-so-far
+     frowns every morning, because nobody has a third of the day picked by
+     eight; a frown here means the shift is on course to finish under 30%
+     of the goal. Once the shift is over it is simply what got done. */
+  const heading = goal ? (proj == null ? done : proj) / goal * 100 : 0;
+  const face = !done ? 'none' : heading <= 30 ? 'bad' : heading <= 85 ? 'ok' : 'happy';
+  const mouth = { bad: 'M28 50a12 12 0 0124 0', ok: 'M28 45h24', happy: 'M28 41a12 12 0 0024 0' }[face];
+  $('pickFace').innerHTML = '<svg class="q-face ' + face + '" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" class="bg"/>' +
+    (mouth ? '<circle cx="29" cy="31" r="4.5" class="eye"/><circle cx="51" cy="31" r="4.5" class="eye"/><path d="' + mouth + '" fill="none" stroke-width="4.5" stroke-linecap="round"/>' : '') + '</svg>';
+  $('pickFace').title = !done ? 'No picks yet' : 'Heading for ' + Math.round(heading) + '% of the goal';
+  $('pickBar').style.background = face === 'happy' ? 'var(--ok)' : face === 'bad' ? 'var(--crit)' : 'var(--warn)';
   $('pickS').textContent = Math.round(pct) + '%' + (proj != null ? ' · on pace for ' + n0(proj) : '') + (ps.pct != null ? ' · ' + ps.pct + '% of standard' : '') + (live ? ' · ' + live.label : '');
   $('poP').textContent = n0(ps.pickers);
   $('poR').textContent = ps.hours ? n0(ps.picks / Math.max(0.25, (live ? Math.max(0.25, live.nowH - live.start) : ps.hours / Math.max(1, ps.pickers)))) : '-';
