@@ -1,0 +1,34 @@
+# Read-only look at the standalone staging-lane-health app, so a deploy there
+# can match its real setup. Prints names and shapes only, never values: this
+# repository is public and so are its Actions logs.
+name: Inspect staging-lane-health (read only)
+on:
+  push:
+    branches: [claude/packer-replenish-dashboard-190ou9]
+    paths: [.github/workflows/slh-inspect.yml]
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      APP: staging-lane-health
+    steps:
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Config (env values hidden)
+        run: flyctl config show -a $APP | jq 'if .env then .env |= with_entries(.value="<hidden>") else . end'
+      - name: Machines (env values hidden)
+        run: flyctl machines list -a $APP --json | jq '[.[] | {id, state, region, image: .config.image, init: .config.init, env_keys: ((.config.env // {}) | keys), mounts: .config.mounts, services: [.config.services[]? | {internal_port, ports: [.ports[]?.port]}], checks: .config.checks, guest: .config.guest}]'
+      - name: Volumes
+        run: flyctl volumes list -a $APP
+      - name: Secret names
+        run: flyctl secrets list -a $APP | awk '{print $1}'
+      - name: Releases
+        run: flyctl releases -a $APP --image | head -8
+      - name: Image layout and start command
+        run: |
+          IMG=$(flyctl machines list -a $APP --json | jq -r '.[0].config.image')
+          echo "image: $IMG"
+          flyctl auth docker
+          docker pull -q "$IMG"
+          docker inspect "$IMG" | jq '.[0].Config | {Cmd, Entrypoint, WorkingDir, ExposedPorts, env_keys: [.Env[] | split("=")[0]]}'
+          docker run --rm --entrypoint sh "$IMG" -c 'pwd; ls -la; ls server web 2>/dev/null | head -80; cat BUILD.txt 2>/dev/null'
