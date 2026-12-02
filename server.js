@@ -164,7 +164,12 @@ async function handle(req, res) {
     const tv = u.searchParams.get('tv') === '1' || u.searchParams.has('panel') || /^\/(panel|fit|phone|summary|overview)/.test(sub) || String(req.headers['sec-fetch-dest'] || '') === 'iframe' ||
       (mod === 'stage' && /^\/(index\.html)?$/.test(sub));
     return modules.proxy(mod, req, res, {
-      proto: DEV ? 'http' : 'https', ip: clientIp(req), bare: open || tv,
+      /* The dashboard is the site (2 Dec 2026): arden-hub.fly.dev is where
+         the floor goes for it now, so its pages are served as it wrote
+         them, with its own bar and menus, and the hub's section bar stays
+         off them. The hub is the door, the pack board and the health
+         board around it. */
+      proto: DEV ? 'http' : 'https', ip: clientIp(req), bare: open || tv || mod === 'stage',
       shell: (h, id, sp) => shell.inject(h, shell.sectionOf(id, sp), '/' + id + sp.split('?')[0]),
       downPage: (id, name, why) => sections.downPage(id, name, why, modules.status())
     });
@@ -173,9 +178,11 @@ async function handle(req, res) {
   if (p === '/pick') return send(res, 302, '', 'text/plain', { Location: '/stage/pickers' });
   if (p === '/status') return send(res, 302, '', 'text/plain', { Location: '/system' });
 
-  if (m === 'GET' && ['/', '/ship', '/people', '/people/packers', '/improve', '/system'].indexOf(p) >= 0) {
+  if (m === 'GET' && ['/', '/shift', '/ship', '/people', '/people/packers', '/improve', '/system'].indexOf(p) >= 0) {
     if (!signedIn) return html(res, 200, pages.loginPage(Object.assign({ next: p === '/' ? safeNext(u.searchParams.get('next')) === '/' ? '' : safeNext(u.searchParams.get('next')) : p }, SITE)));
-    if (p === '/') return html(res, 200, sections.shiftPage());
+    /* the front page is the dashboard's own; the hub's Shift summary keeps an address of its own */
+    if (p === '/') return send(res, 302, '', 'text/plain', { Location: '/stage/' });
+    if (p === '/shift') return html(res, 200, sections.shiftPage());
     if (p === '/ship') return html(res, 200, sections.shipPage());
     if (p === '/people') return html(res, 200, sections.peoplePage(CONFIG.links));
     if (p === '/people/packers') return html(res, 200, sections.packPeoplePage());

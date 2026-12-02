@@ -106,8 +106,10 @@ const mock = http.createServer((req, res) => {
 
   /* signed in: the hub's own pages */
   const H = { Cookie: cookie };
-  r = await get('/', H); t = await r.text();
-  ok('Shift home has the section bar and the four flow steps', r.status === 200 && t.indexOf('id="hubbar"') > 0 && ['s-pick', 's-pack', 's-stage', 's-ship'].every(id => t.indexOf('id="' + id + '"') > 0));
+  r = await get('/', H); ok('the front page is the dashboard itself', r.status === 302 && r.headers.get('location') === '/stage/');
+  r = await get('/stage/', H); t = await r.text(); ok('and it is served as the dashboard wrote it, links rewritten', r.status === 200 && t.indexOf('id="hubbar"') < 0 && t.indexOf('/stage/api/board') > 0);
+  r = await get('/shift', H); t = await r.text();
+  ok('Shift has the section bar and the four flow steps', r.status === 200 && t.indexOf('id="hubbar"') > 0 && ['s-pick', 's-pack', 's-stage', 's-ship'].every(id => t.indexOf('id="' + id + '"') > 0));
   ok('the section bar goes Shift, Pick, Pack, Stage, Ship, People, Improve, System', ['/stage/pickers', '/pack/pack', '/stage/tv', '/ship', '/people', '/improve', '/system'].every(h => t.indexOf('href="' + h + '"') > 0));
   for (const [p, mark] of [['/ship', 'id="when"'], ['/people', 'Weekend Overtime'], ['/improve', 'Idea'], ['/system', 'id="grid"']]) {
     r = await get(p, H); t = await r.text(); ok(p + ' is served with the section bar', r.status === 200 && t.indexOf('id="hubbar"') > 0 && t.indexOf(mark) > 0);
@@ -117,7 +119,7 @@ const mock = http.createServer((req, res) => {
   r = await get('/pick', H); ok('/pick goes to the pickers tab', r.status === 302 && r.headers.get('location') === '/stage/pickers');
   r = await get('/stage/pack', H); ok('the module\'s old /pack redirect is caught and sent to the hub\'s Pack', r.status === 302 && r.headers.get('location') === '/pack/pack');
   r = await get('/stage/api/pack?days=1', H); ok('and so is its API', r.status === 302 && r.headers.get('location') === '/pack/api/pack?days=1');
-  r = await get('/stage/packers', H); t = await r.text(); ok('the packer page sits under Pack in the section bar', r.status === 200 && t.indexOf('id="hubbar"') > 0 && /<a class="hs on" href="\/pack\/pack"/.test(t) && t.indexOf('href="/people/packers"') > 0);
+  r = await get('/stage/packers', H); t = await r.text(); ok('the packer page is served as the dashboard wrote it, without the section bar', r.status === 200 && t.indexOf('id="hubbar"') < 0 && t.indexOf('/stage/web/') > 0);
   r = await get('/people/packers', H); t = await r.text(); ok('Packers over time is served under People', r.status === 200 && t.indexOf('id="hubbar"') > 0 && t.indexOf('id="segRange"') > 0 && t.indexOf('/api/packers/people') > 0);
   r = await get('/api/packers/people?days=7', H); const pp = await r.json();
   ok('/api/packers/people adds the module\'s shift blocks into one row per packer', r.status === 200 && pp.ok && pp.people.length === 2 && pp.people[0].who === 'AAA' && pp.people[0].lines === 450 && pp.people[0].hours === 9 && pp.people[0].rate === 50 && pp.people[0].days === 1 && pp.people[0].shifts === 2);
@@ -130,14 +132,14 @@ const mock = http.createServer((req, res) => {
 
   /* signed in: the modules behind the proxy */
   r = await get('/stage/tv', H); t = await r.text();
-  ok('the stage TV is proxied with the section bar injected', r.status === 200 && t.indexOf('id="hubbar"') > 0 && t.toLowerCase().indexOf('<!doctype') === 0);
+  ok('the stage TV is proxied as the dashboard wrote it', r.status === 200 && t.indexOf('id="hubbar"') < 0 && t.toLowerCase().indexOf('<!doctype') === 0);
   ok('root links inside the module are rewritten under /stage', t.indexOf('/stage/web/') > 0 && !/["'(]\/web\//.test(t));
   r = await get('/stage/tv?tv=1', H); t = await r.text(); ok('a TV view (?tv=1) is served bare, without the section bar', r.status === 200 && t.indexOf('id="hubbar"') < 0);
   r = await get('/stage/panel', H); t = await r.text(); ok('a panel is served bare too', r.status === 200 && t.indexOf('id="hubbar"') < 0);
   r = await get('/stage/tv', Object.assign({ 'Sec-Fetch-Dest': 'iframe' }, H)); t = await r.text(); ok('an iframe load is served bare', t.indexOf('id="hubbar"') < 0);
   r = await get('/stage/web/board2.css', H); ok('module assets come through with their own type', r.status === 200 && /text\/css/.test(r.headers.get('content-type')));
   r = await get('/stage/pickers', H); t = await r.text(); const pickOn = /<a[^>]*class="[^"]*\bon\b[^"]*"[^>]*>Pick<\/a>|<a[^>]*>Pick<\/a>/.exec(t);
-  ok('the pickers tab sits under Pick in the section bar', r.status === 200 && pickOn && /\bon\b/.test(pickOn[0]));
+  ok('the pickers page comes through with its own bar', r.status === 200 && !pickOn && t.indexOf('data-page="pickers"') > 0);
   r = await get('/pack/pack', H); t = await r.text(); ok('the pack board is proxied with the section bar', r.status === 200 && t.indexOf('id="hubbar"') > 0 && t.indexOf('/pack/web/') > 0);
   r = await get('/stage/api/board', H); const board = await r.json(); ok('the stage API answers through the proxy with the sample lanes', r.status === 200 && board.summary && board.summary.lanesTotal === 47);
   r = await get('/stage/no-such-page', H); ok('a module 404 passes through as a 404', r.status === 404);
