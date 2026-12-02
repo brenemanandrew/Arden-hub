@@ -121,6 +121,7 @@ class Api {
          build still arrives as gzipped JSON and is still taken, so the copy
          can be updated before the host without a gap in the middle. */
       let body = await readBody(req);
+      const sent = body;          // exactly what the host sent, for passing on
       let payload = null;
       if(feed.isSealed(body)){
         try{ payload = feed.open(body, want); }
@@ -134,6 +135,7 @@ class Api {
       const gate = this.app.store.admit(payload, Date.now(), leaseMs);
       if(!gate.ok) return this.json(res, { error: gate.feeder.host + ' is feeding this copy', feeder: gate.feeder, leaseMs }, 409);
       try{ this.app.store.apply(payload, Date.now()); }catch(e){ return this.json(res, { error: e.message }, 400); }
+      this.relay(sent, req.headers);
       /* what the host did with the last lot, then what it should do next */
       if(payload.commandAck && payload.commandAck.length){ this.app.store.ackCommands(payload.commandAck); this.broadcast('status', this.statusPayload()); }
       return this.json(res, { ok: true, v: this.app.ingest.version, feeder: gate.feeder, leaseMs, commands: this.app.store.pendingCommands() });
@@ -966,6 +968,42 @@ class Api {
   /* Is this request already allowed in? The cookie first, because that is
      what every screen after the first load carries; then Basic, for anything
      that saved credentials before this page existed. */
+  /* Pass a push on to a second copy.
+
+     The floor is moving from this address to the hub (arden-hub.fly.dev),
+     and the SAP PC can only be pointed at one of them. Until somebody
+     changes that setting on the host, this copy hands every push it takes
+     to the hub as well, byte for byte and with the same key, so both show
+     the same board. Set SLH_RELAY_URL to the other copy's address (for the
+     hub, https://arden-hub.fly.dev/stage). Unset, nothing is sent.
+
+     Never in the way of the push itself: it is sent after the host has its
+     answer, one at a time, and a relay that is slow or down costs a log
+     line now and then and nothing else. */
+  relay(body, headers){
+    const base = String(process.env.SLH_RELAY_URL || '').replace(/\/+$/, '');
+    if(!base || !body || !body.length) return;
+    const R = this._relay || (this._relay = { busy: false, ok: 0, failed: 0, lastErr: '', lastAt: 0, lastLog: 0 });
+    if(R.busy){ R.skipped = (R.skipped || 0) + 1; return; }
+    let u; try{ u = new url.URL(base + '/api/ingest'); }catch(e){ return; }
+    const lib = u.protocol === 'http:' ? http : require('https');
+    const h = { 'Content-Length': body.length, 'x-slh-key': String(headers['x-slh-key'] || '') };
+    for(const k of ['content-type', 'content-encoding']) if(headers[k]) h[k] = headers[k];
+    R.busy = true;
+    const done = (err, code) => {
+      if(!R.busy) return;
+      R.busy = false; R.lastAt = Date.now();
+      if(!err && code === 200){ if(!R.ok) this.app.log('relay: pushes are being passed on to ' + u.host + u.pathname.replace(/\/api\/ingest$/, '')); R.ok++; R.lastErr = ''; return; }
+      R.failed++; R.lastErr = err ? err.message : ('answered ' + code);
+      if(Date.now() - R.lastLog > 15 * 60000){ R.lastLog = Date.now(); this.app.log('relay: ' + u.host + ' did not take the push (' + R.lastErr + '); ' + R.failed + ' missed so far', 'warn'); }
+    };
+    try{
+      const rq = lib.request({ method: 'POST', hostname: u.hostname, port: u.port || undefined, path: u.pathname, headers: h, timeout: 60000 }, r => { r.resume(); r.on('end', () => done(null, r.statusCode)); r.on('error', e => done(e)); });
+      rq.on('timeout', () => rq.destroy(new Error('no answer in 60 s')));
+      rq.on('error', e => done(e));
+      rq.end(body);
+    }catch(e){ done(e); }
+  }
   viewerOk(req, pw){
     const want = viewerToken(pw);
     const jar = String(req.headers.cookie || '');

@@ -144,6 +144,8 @@ function build(app){
   /* clear next: oldest first, ready lanes flagged since they can go now */
   const clearNext = used.slice().sort((a, b) => b.ageMin - a.ageMin).slice(0, 10).map(l => ({
     bin: l.bin, ageMin: l.ageMin, age: l.age, band: l.band, ready: l.ready, orders: l.orders.map(o => o.doc), totes: l.totes,
+    /* the other lanes holding totes of the same orders: where to walk to finish clearing this one */
+    alsoIn: l.alsoIn || [],
     note: l.ready ? 'ready to ship' : l.orders.some(o => o.loose) ? ('tote still in ' + l.orders.map(o => o.loose).filter(Boolean)[0].toLowerCase()) : l.orders.some(o => !o.known) ? 'not on order report' : (l.orders.reduce((n, o) => n + o.openLines, 0) + ' lines to pick')
   }));
 

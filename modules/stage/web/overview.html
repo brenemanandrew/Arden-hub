@@ -79,6 +79,7 @@
 
   table{ width:100%; border-collapse:collapse; font-size:15px; } td{ padding:7px 6px; border-bottom:1px solid var(--hair); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:330px; }
   /* Next up has two columns of the grid to itself, so the reason a lane is waiting can be read to the end */
+  #next .also{ color:var(--amber); font-weight:700; }
   #next table{ table-layout:fixed; } #next td{ max-width:none; } #next td:first-child{ width:66px; } #next td.n{ width:150px; }
   td.n{ text-align:right; font-weight:800; }
   .tag{ font-size:11px; font-weight:900; padding:3px 7px; border-radius:5px; letter-spacing:.05em; }
@@ -342,7 +343,12 @@ function nextCard(b){
   const rows = [];
   const late = (b.thresholds || {}).redMin || 240;
   (b.stuck || []).forEach(x => rows.push({ ageMin: x.ageMin, fix: true, html: '<td><span class="tag a">FIX</span></td><td><b>' + esc(x.lane) + '</b> ' + esc(x.doc) + ' · ' + esc(x.reasons.join(', ')) + '</td><td class="n">' + esc(x.age) + '</td>' }));
-  (b.clearNext || []).forEach(l => rows.push({ ageMin: l.ageMin, html: '<td><span class="tag ' + (l.band === 'late' ? 'x">LATE' : l.ready ? 'r">READY' : 'c">NEXT') + '</span></td><td><b>' + esc(l.bin) + '</b> ' + esc(l.orders.join(', ')) + ' · ' + esc(l.note) + '</td><td class="n">' + esc(l.age) + ' · ' + l.totes + ' totes</td>' }));
+  /* where the rest of an order is: the other lanes holding its totes, as the
+     ops view says it. An older host does not send it with clear next, so it
+     is read off the lane itself when it is missing. */
+  const byBin = {}; (b.lanes || []).forEach(l => { byBin[l.bin] = l; });
+  const also = l => { const a = (l.alsoIn && l.alsoIn.length ? l.alsoIn : ((byBin[l.bin] || {}).alsoIn || [])); return a.length ? ' <span class="also">· also in ' + esc(a.join(', ')) + '</span>' : ''; };
+  (b.clearNext || []).forEach(l => rows.push({ ageMin: l.ageMin, html: '<td><span class="tag ' + (l.band === 'late' ? 'x">LATE' : l.ready ? 'r">READY' : 'c">NEXT') + '</span></td><td><b>' + esc(l.bin) + '</b> ' + esc(l.orders.join(', ')) + ' · ' + esc(l.note) + also(l) + '</td><td class="n">' + esc(l.age) + ' · ' + l.totes + ' totes</td>' }));
   /* late lanes first, then fixes, then the rest oldest first */
   rows.sort((a, c) => ((c.ageMin >= late && !c.fix) - (a.ageMin >= late && !a.fix)) || ((c.fix ? 1 : 0) - (a.fix ? 1 : 0)) || (c.ageMin - a.ageMin));
   $('next').innerHTML = rows.length ? '<table>' + rows.slice(0, 7).map(r => '<tr>' + r.html + '</tr>').join('') + '</table>' +
