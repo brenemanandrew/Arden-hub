@@ -253,4 +253,4 @@ function build(app){
   };
 }
 
-module.exports = { build, DEFAULT_LANES, DEFAULT_SHIFTS, DEFAULT_WT_AREAS, currentShift, fmtAge };
+module.exports = { build, refNow, DEFAULT_LANES, DEFAULT_SHIFTS, DEFAULT_WT_AREAS, currentShift, fmtAge };

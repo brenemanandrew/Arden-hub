@@ -122,6 +122,7 @@
     <hr>
     <a href="/pickers">Picker report</a>
     <a href="/packers">Packer report</a>
+    <a href="/replen">Replen report</a>
     <a href="/people">People</a>
     <a href="/months">Months</a>
     <hr>
@@ -149,10 +150,10 @@
     </div>
     <div class="help"><b>In progress</b>Orders sitting in the staging lanes, split at 4 hours by their oldest tote. Opens the ops view.</div>
   </div>
-  <div class="c" data-go="/ops" id="cRepl">
-    <h2>Replenishment <span class="go">OPS &rsaquo;</span></h2>
+  <div class="c" data-go="/replen" id="cRepl">
+    <h2>Replenishment <span class="go">REPLENS &rsaquo;</span></h2>
     <div id="replBody"><div class="na">Waiting for the warehouse task feed.</div></div>
-    <div class="help"><b>Replenishment</b>REPL tasks from today's warehouse task export. Open: no status yet. Complete: confirmed REPL tasks divided by 2, since each replen confirms twice (the reason the SAP "Confirmed replens" report is not used). Opens the ops view.</div>
+    <div class="help"><b>Replenishment</b>REPL tasks from today's warehouse task export. Open: no status yet. Complete: confirmed REPL tasks divided by 2, since each replen confirms twice (the reason the SAP "Confirmed replens" report is not used). Opens the replen report: who is replenishing, how fast, and into which racks.</div>
   </div>
 
   <div class="c" data-go="/tv" id="cLanes" style="grid-column:span 2">

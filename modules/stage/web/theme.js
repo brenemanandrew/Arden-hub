@@ -46,6 +46,7 @@
     { label: 'Review data', key: 'review', items: [
       ['/pickers', 'Picker performance', 'pickers', 'this shift, today, or a range, against standard'],
       ['/packers', 'Packer performance', 'packers', 'lines per packer, lines an hour, work arriving at each bench'],
+      ['/replen', 'Replen report', 'replen', 'who is replenishing, how fast, flow, static or P007'],
       ['/people', 'People', 'people', 'everyone over a week, a month, a year'],
       ['/months', 'Months', 'months', 'the year a month at a time'],
       ['/data', 'Get the data', 'data', 'exports, reports and live links, as files'] ] },

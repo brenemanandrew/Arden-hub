@@ -410,7 +410,20 @@ class Api {
       if(cfg.mode === 'cloud' && !hostViewOk(req, String((cfg.auth && cfg.auth.quadCode) || '')))
         return this.json(res, { error: 'not available here' }, 404);
       return this.file(res, path.join(WEB, 'quad.html'));
-    }    /* TEST: the one-screen overview with every section, each card opening its page */
+    }    /* replen report: who is replenishing, how fast, into which racks */
+    if(p === '/replen' || p === '/replen.html') return this.file(res, path.join(WEB, 'replen.html'));
+    if(p === '/api/replen'){
+      const rows = this.app.ingest.fullRows('wh');
+      const st = this.app.settings.get() || {};
+      const out = { feed: { wh: this.app.ingest.diag().wh }, cloud: !!this.app.cloudMode };
+      if(!rows || !rows.length) return this.json(res, Object.assign(out, { available: false, reason: 'the warehouse task export has not loaded' }));
+      try{
+        const r = require('./replen').build(rows, { todayKey: model.dayKey(new Date(board.refNow(st))),
+          areaMap: (st.wtAreaMap || '').trim() || board.DEFAULT_WT_AREAS });
+        return this.json(res, Object.assign(out, { available: true }, r));
+      }catch(e){ return this.json(res, Object.assign(out, { available: false, reason: e.message })); }
+    }
+    /* TEST: the one-screen overview with every section, each card opening its page */
     if(p === '/overview' || p === '/overview.html') return this.file(res, path.join(WEB, 'overview.html'));
     if(p === '/ops' || p === '/ops.html') return this.file(res, path.join(WEB, 'ops.html'));
     if(p === '/api/board') return this.json(res, board.build(this.app));

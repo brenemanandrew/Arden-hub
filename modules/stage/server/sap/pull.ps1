@@ -31,7 +31,7 @@ param(
   [string]$DateFormat = 'MM/dd/yyyy',
   [string]$HuNode = 'N000000211', [string]$HuLabel = '', [string]$HuExpand = 'C000000011,N000000014',
   [string]$OrdersNode = 'N000000011', [string]$OrdersLabel = '', [string]$OrdersExpand = '',
-  [string]$WtNeedCols = 'TOSTAT=Warehouse Task Status',   # task layout must show these (tech=text, comma separated); blank = never touch the layout
+  [string]$WtNeedCols = 'TOSTAT=Warehouse Task Status,NLTYP=Destination Storage Type,NLPLA=Destination Storage Bin',   # task layout must show these (tech=text, comma separated); blank = never touch the layout
   [string]$WtNode = 'N000000275', [string]$WtLabel = 'Warehouse Task', [string]$WtExpand = 'N000000108', [string]$WtParent = 'Documents',
   [string]$HuParent = '', [string]$OrdersParent = '',
   [string]$BinPatterns = 'e*,I*,D8*,F*,TOTE*'

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arden DC Dashboard - Replen report</title>
+<link rel="stylesheet" href="/web/board2.css">
+<style>
+  /* Who is replenishing, how fast, and into which racks. Same feed as the
+     picker and packer reports: today's warehouse task export, Activity REPL. */
+  .tiles{ grid-template-columns:repeat(6, minmax(0,1fr)); margin:14px 0; }
+  .tile .lab{ font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .tile .val{ font-size:38px; font-weight:900; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .tile .sub{ font-size:13px; color:var(--ink-2); }
+  .grid2{ display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:14px; align-items:start; }
+  .card{ background:var(--tile); border:1px solid var(--ring); border-radius:8px; padding:12px 16px; margin-bottom:14px; }
+  .card h2{ margin:0 0 10px; font-size:13px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); display:flex; gap:10px; align-items:baseline; }
+  .card h2 span{ text-transform:none; letter-spacing:0; font-weight:600; }
+  table.r{ width:100%; border-collapse:collapse; font-size:14px; }
+  table.r th{ text-align:left; font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:6px; border-bottom:1px solid var(--ring); cursor:pointer; white-space:nowrap; }
+  table.r th.n, table.r td.n{ text-align:right; font-variant-numeric:tabular-nums; }
+  table.r td{ padding:7px 6px; border-bottom:1px solid var(--hair); }
+  table.r tr.pick td{ cursor:pointer; } table.r tr.pick:hover td{ background:var(--plane); }
+  table.r tr.sel td{ background:var(--plane); } table.r tr.sel td:first-child{ box-shadow:inset 3px 0 0 var(--amber); }
+  .mix{ display:flex; height:10px; border-radius:5px; overflow:hidden; min-width:120px; background:var(--plane); }
+  .mix i{ display:block; height:100%; }
+  .chips span{ display:inline-block; font-size:12px; font-weight:700; margin:2px 6px 2px 0; color:var(--ink-2); }
+  .chips i{ display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:0; }
+  .hrs svg{ width:100%; height:180px; display:block; }
+  .hrs text{ font:700 11px "Segoe UI", system-ui, sans-serif; fill:var(--muted); } .hrs text.v{ fill:var(--ink-2); }
+  .note{ font-size:13px; color:var(--ink-2); line-height:1.45; }
+  .warn{ background:var(--plane); border:1px dashed var(--axis); border-radius:6px; padding:12px; color:var(--ink-2); }
+  .tag{ font-size:11px; font-weight:800; padding:2px 6px; border-radius:4px; background:var(--plane); color:var(--ink-2); }
+  .tag.put{ background:#1baf7a; color:#000; }
+  @media (max-width: 1000px){ .tiles{ grid-template-columns:repeat(3, minmax(0,1fr)); } .grid2{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="bar" data-page="replen" data-sub="Replen report" data-feed></div>
+<main class="wrap">
+  <div id="msg"></div>
+  <section class="tiles" id="tiles"></section>
+  <div class="grid2">
+    <div>
+      <div class="card"><h2>Replenners <span id="pplSub">today, tap a name for their moves</span></h2><div id="people"></div></div>
+      <div class="card"><h2>Moves <span id="recSub">latest first</span></h2><div id="recent"></div></div>
+    </div>
+    <div>
+      <div class="card"><h2>By rack <span>flow, static, P007...</span></h2><div id="areas"></div></div>
+      <div class="card hrs"><h2>By hour <span>replens confirmed</span></h2><div id="hours"></div></div>
+      <div class="card"><h2>How this is counted</h2><div class="note" id="method"></div></div>
+    </div>
+  </div>
+</main>
+<script src="/web/theme.js"></script>
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const n1 = v => v == null ? '&ndash;' : (Math.round(v * 10) / 10).toLocaleString();
+const hhmm = h => { if(h == null) return ''; const H = Math.floor(h), M = Math.round((h - H) * 60); const t = H % 24; return (t === 0 ? 12 : t > 12 ? t - 12 : t) + ':' + String(M === 60 ? 59 : M).padStart(2, '0') + (t < 12 ? 'a' : 'p'); };
+const COL = ['#2a78d6', '#1baf7a', '#eb6834', '#4a3aa7', '#d4a017', '#898781', '#c0398a', '#3aa7a0'];
+const colorOf = {}; let ci = 0;
+const color = a => colorOf[a] || (colorOf[a] = COL[ci++ % COL.length]);
+let R = null, SEL = null, SORT = 'replens';
+
+function tiles(){
+  const s = R.summary;
+  let k = 0;
+  const t = (lab, val, sub) => '<div class="tile" data-mod="rp-tile-' + (++k) + '"><div class="lab">' + lab + '</div><div class="val">' + val + '</div><div class="sub">' + (sub || '&nbsp;') + '</div></div>';
+  $('tiles').innerHTML =
+    t('Replens done', n1(s.replens), R.haveDest ? 'put into a rack today' : 'confirmed steps / 2') +
+    t('Open', n1(s.open), 'REPL tasks not confirmed') +
+    t('Replenners', s.people, 'confirmed a replen step') +
+    t('Replens / hr', n1(s.replensPerHour), 'per person, active time') +
+    t('Min / replen', n1(s.minPerReplen), 'active minutes per replen') +
+    t('Steps', s.steps, R.haveDest ? 'pull downs + puts' : 'confirmed REPL tasks');
+}
+
+function people(){
+  const list = R.people.slice().sort((a, b) => SORT === 'name' ? a.name.localeCompare(b.name) : SORT === 'min' ? ((a.minPerReplen || 1e9) - (b.minPerReplen || 1e9)) : ((b[SORT] || 0) - (a[SORT] || 0)));
+  if(!list.length){ $('people').innerHTML = '<div class="note">Nobody has confirmed a replen today yet.</div>'; return; }
+  const th = (k, lab, n, tip) => '<th data-k="' + k + '"' + (n ? ' class="n"' : '') + (tip ? ' title="' + tip + '"' : '') + '>' + lab + (SORT === k ? ' &#9662;' : '') + '</th>';
+  $('people').innerHTML = '<table class="r"><thead><tr>' + th('name', 'Name') + th('replens', 'Replens', 1, 'each step is half a replen to whoever confirmed it') +
+    (R.haveDest ? th('pulls', 'Pull', 1, 'pull down steps') + th('puts', 'Put', 1, 'puts into a rack') : th('steps', 'Steps', 1)) +
+    th('activeH', 'Active h', 1) + th('replensPerHour', 'Per hr', 1) + th('min', 'Min / replen', 1) + '<th>Racks</th><th class="n">First - last</th></tr></thead><tbody>' +
+    list.map(p => {
+      const tot = p.areas.reduce((t, a) => t + a.n, 0) || 1;
+      return '<tr class="pick' + (SEL === p.name ? ' sel' : '') + '" data-p="' + esc(p.name) + '"><td><b>' + esc(p.name) + '</b></td><td class="n"><b>' + n1(p.replens) + '</b></td>' +
+        (R.haveDest ? '<td class="n">' + p.pulls + '</td><td class="n">' + p.puts + '</td>' : '<td class="n">' + p.steps + '</td>') +
+        '<td class="n">' + n1(p.activeH) + '</td><td class="n">' + n1(p.replensPerHour) + '</td><td class="n">' + n1(p.minPerReplen) + '</td>' +
+        '<td><div class="mix" title="' + esc(p.areas.map(a => a.area + ' ' + a.n).join(', ')) + '">' + p.areas.map(a => '<i style="width:' + (a.n / tot * 100).toFixed(0) + '%;background:' + color(a.area) + '"></i>').join('') + '</div></td>' +
+        '<td class="n">' + hhmm(p.first) + ' - ' + hhmm(p.last) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+function areas(){
+  if(!R.areas.length){ $('areas').innerHTML = '<div class="note">No replens yet.</div>'; return; }
+  const best = Math.max.apply(null, R.areas.map(a => a.replens + a.open).concat([1]));
+  $('areas').innerHTML = '<table class="r"><thead><tr><th>Rack</th><th></th><th class="n">Done</th><th class="n">Open</th></tr></thead><tbody>' +
+    R.areas.map(a => '<tr><td><span class="chips"><span><i style="background:' + color(a.area) + '"></i>' + esc(a.area) + '</span></span></td>' +
+      '<td style="width:45%"><div class="mix"><i style="width:' + (a.replens / best * 100).toFixed(0) + '%;background:' + color(a.area) + '"></i><i style="width:' + (a.open / best * 100).toFixed(0) + '%;background:var(--amber);opacity:.6"></i></div></td>' +
+      '<td class="n"><b>' + a.replens + '</b></td><td class="n">' + a.open + '</td></tr>').join('') + '</tbody></table>';
+}
+
+function hours(){
+  const ks = Object.keys(R.hours).map(Number);
+  if(!ks.length){ $('hours').innerHTML = '<div class="note">Nothing confirmed yet.</div>'; return; }
+  const lo = Math.min.apply(null, ks), hi = Math.max(Math.max.apply(null, ks), new Date().getHours());
+  const hs = []; for(let h = lo; h <= hi; h++) hs.push(h);
+  const W = 600, H = 180, base = 156, bw = W / hs.length, best = Math.max.apply(null, hs.map(h => R.hours[h] || 0).concat([1]));
+  let s = '';
+  hs.forEach((h, i) => { const v = R.hours[h] || 0, hh = v / best * 130, x = i * bw, cx = (x + bw / 2).toFixed(1);
+    if(v) s += '<rect x="' + (x + bw * .15).toFixed(1) + '" y="' + (base - hh).toFixed(1) + '" width="' + (bw * .7).toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="2" fill="#1baf7a"/><text class="v" x="' + cx + '" y="' + (base - hh - 4).toFixed(1) + '" text-anchor="middle">' + (Math.round(v * 10) / 10) + '</text>';
+    const t = h % 24; s += '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle">' + ((t === 0 ? 12 : t > 12 ? t - 12 : t) + (t < 12 ? 'a' : 'p')) + '</text>'; });
+  $('hours').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + s + '</svg>';
+}
+
+function recent(){
+  const list = R.recent.filter(m => !SEL || m.who === SEL);
+  $('recSub').textContent = (SEL ? SEL + ', ' : '') + 'latest first' + (SEL ? ' (tap the name again for everyone)' : '');
+  $('recent').innerHTML = list.length ? '<table class="r"><thead><tr><th>Time</th><th>Who</th><th>Step</th><th>Product</th><th class="n">Qty</th><th>From</th><th>To</th><th>Rack</th></tr></thead><tbody>' +
+    list.map(m => '<tr><td>' + hhmm(m.h) + '</td><td>' + esc(m.who) + '</td><td>' + (m.put === true ? '<span class="tag put">PUT</span>' : m.put === false ? '<span class="tag">PULL</span>' : '<span class="tag">STEP</span>') + '</td>' +
+      '<td>' + esc(m.product) + '</td><td class="n">' + esc(m.qty) + '</td><td>' + esc(m.from) + '</td><td>' + esc(m.to) + '</td><td>' + (m.put === false ? '' : esc(m.area)) + '</td></tr>').join('') + '</tbody></table>'
+    : '<div class="note">No moves.</div>';
+}
+
+$('people').addEventListener('click', e => {
+  const th = e.target.closest('th[data-k]'); if(th){ SORT = th.dataset.k; people(); return; }
+  const tr = e.target.closest('tr[data-p]'); if(!tr) return;
+  SEL = SEL === tr.dataset.p ? null : tr.dataset.p; people(); recent();
+});
+
+async function load(){
+  try{ const r = await fetch('/api/replen', { cache: 'no-store' }); R = await r.json(); }catch(e){ $('msg').innerHTML = '<div class="warn">Could not reach the dashboard.</div>'; return; }
+  if(!R.available){ $('msg').innerHTML = '<div class="warn"><b>Not available yet.</b> ' + esc(R.reason || '') + '</div>'; return; }
+  $('msg').innerHTML = R.haveDest ? '' : '<div class="warn" style="margin-top:12px"><b>Racks are approximate.</b> The task export has no Destination Storage Type column, so racks come from where the stock came from and replens are steps / 2. Add Destination Storage Type to the Warehouse Task layout in /SCWM/MON to split flow, static and P007 properly.</div>';
+  $('method').textContent = R.method + ' Active time is the picker report\'s method: each confirmation owns the clock until the next one, up to 30 minutes, so breaks are not counted. Today only (' + R.day + ').';
+  tiles(); people(); areas(); hours(); recent();
+}
+load();
+setInterval(load, 60000);
+let timer = null;
+try{ const es = new EventSource('/api/events'); es.addEventListener('data', () => { if(timer) clearTimeout(timer); timer = setTimeout(load, 1500); }); }catch(e){}
+})();
+</script>
+</body>
+</html>
