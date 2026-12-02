@@ -411,7 +411,9 @@ class Api {
         return this.json(res, { error: 'not available here' }, 404);
       return this.file(res, path.join(WEB, 'quad.html'));
     }    /* replen report: who is replenishing, how fast, into which racks */
-    if(p === '/replen' || p === '/replen.html') return this.file(res, path.join(WEB, 'replen.html'));
+    /* TEST pages, hidden: nothing in the menus links here */
+    if(p === '/test' || p === '/test/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end('<!DOCTYPE html><meta charset="utf-8"><title>Test pages</title><body style="font:16px Segoe UI,system-ui,sans-serif;padding:24px"><h2>Test pages</h2><p><a href="/test/overview">Overview (test)</a></p><p><a href="/test/replen">Replen report (test)</a></p></body>'); }
+    if(p === '/test/replen') return this.file(res, path.join(WEB, 'replen.html'));
     if(p === '/api/replen'){
       const rows = this.app.ingest.fullRows('wh');
       const st = this.app.settings.get() || {};
@@ -424,7 +426,7 @@ class Api {
       }catch(e){ return this.json(res, Object.assign(out, { available: false, reason: e.message })); }
     }
     /* TEST: the one-screen overview with every section, each card opening its page */
-    if(p === '/overview' || p === '/overview.html') return this.file(res, path.join(WEB, 'overview.html'));
+    if(p === '/test/overview') return this.file(res, path.join(WEB, 'overview.html'));
     if(p === '/ops' || p === '/ops.html') return this.file(res, path.join(WEB, 'ops.html'));
     if(p === '/api/board') return this.json(res, board.build(this.app));
     /* The pack board moved out: it is its own app at ardenpack.fly.dev,
