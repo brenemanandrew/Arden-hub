@@ -102,6 +102,7 @@ async function main(){
          lines are rebuilt here from the task rows the push carries */
       if(store.data.packCfg) packhist.override = store.data.packCfg;
       if(store.data.packHist) packhist.merge(store.data.packHist);
+      if(store.data.packPeople){ packhist.mergePeople(store.data.packPeople); store.data.packPeople = null; }
       packhist.last = null;
       api.broadcast('settings', { at: Date.now() });
       api.broadcast('data', { v, dv: v });
@@ -202,6 +203,8 @@ async function main(){
            two months of it: one 60-day backfill, started once SAP has
            answered a live pull, and never again (packlines/backfill.json). */
         try{ packhist.autoBackfill(app); }catch(e){ log('packlines: ' + e.message); }
+        /* and the year the people page offers, once, off the clock */
+        try{ packhist.autoYear(app); }catch(e){ log('packlines: ' + e.message); }
       }
       api.broadcast('data', { v, dv: dwell.version });
       cloud.schedule();

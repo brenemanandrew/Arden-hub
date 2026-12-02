@@ -356,3 +356,23 @@ body.shift [data-mod]:hover{ outline:3px dashed var(--amber); outline-offset:3px
 .drag-ghost{ position:fixed; left:0; top:0; z-index:100; pointer-events:none; opacity:.85; box-shadow:0 12px 30px rgba(0,0,0,.45); border-radius:8px; }
 .shift-only{ display:none; } body.shift .shift-only{ display:inline-block; }
 @media (max-width:700px){ .grid .tile.big{ grid-column:span 1; } .top{ height:auto; flex-wrap:wrap; padding:10px 14px; } }
+
+/* ---------- the guided tour (tour.js) ---------- */
+.tour{ position:fixed; inset:0; z-index:100000; }
+.tour-spot{ position:fixed; border-radius:10px; border:2px solid var(--amber); box-shadow:0 0 0 9999px rgba(8,8,10,.66);
+            transition:left .25s ease, top .25s ease, width .25s ease, height .25s ease; pointer-events:none; box-sizing:border-box; }
+.tour-bubble{ position:fixed; box-sizing:border-box; background:var(--tile); color:var(--ink); border:1px solid var(--amber);
+              border-radius:12px; padding:14px 16px 12px; box-shadow:0 10px 40px rgba(0,0,0,.5);
+              font:400 14px/1.45 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; text-align:left; }
+.tour-bubble b{ display:block; font-size:16px; font-weight:800; }
+.tour-bubble p{ margin:6px 0 12px; color:var(--ink); }
+.tour-count{ color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; margin-bottom:2px; }
+.tour-row{ display:flex; align-items:center; gap:8px; }
+.tour-grow{ flex:1 1 auto; }
+.tour-btn{ font:700 13px/1 system-ui, "Segoe UI", sans-serif; height:34px; min-width:60px; padding:0 12px; border-radius:7px; cursor:pointer;
+           background:transparent; color:var(--ink); border:1px solid var(--axis); }
+.tour-btn:hover{ border-color:var(--amber); }
+.tour-btn.primary{ background:var(--amber); color:#000; border-color:var(--amber); }
+/* the bar is tight on a laptop: the tour button keeps its icon and drops its word first */
+@media (max-width:1500px){ .bar #tourBtn span{ display:none; } }
+@media print{ .tour{ display:none !important; } }

@@ -53,6 +53,11 @@
   #grid.focus-one{ grid-template-columns:1fr; grid-template-rows:1fr; }
   .cell{ position:relative; overflow:hidden; background:var(--surface); }
   .cell.hide{ display:none; }
+  /* A page longer than its quarter: the quarter scrolls, with a finger, a
+     wheel or the bar down its right edge. Only the report pages can be;
+     the boards and the two /panel views are drawn to fit. */
+  .cell.scrolls{ overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scrollbar-width:thin;
+                 scrollbar-color:var(--amber) #1e1e1e; }
   .scale{ position:absolute; left:0; top:0; transform-origin:top left; }
   .clip{ position:relative; overflow:hidden; }
   .clip iframe{ display:block; border:0; background:transparent; }
@@ -130,11 +135,13 @@ const PANELS = {
   prod:     { lab: 'Productivity',    src: '/panel?p=productivity',        w: 958,  crop: null },
   pace:     { lab: 'Pace by hour',    src: '/panel?p=pace',                w: 958,  crop: null },
   overview: { lab: 'Board overview',  src: '/board?frame=1#view=overview', w: 1920, crop: HDR },
-  ops:      { lab: 'Ops view',        src: '/ops',                         w: 1320, crop: HDR },
-  pickers:  { lab: 'Picker report',   src: '/pickers',                     w: 1500, crop: HDR },
+  ops:      { lab: 'Ops view',        src: '/ops',                         w: 1320, crop: HDR, scroll: true },
+  pickers:  { lab: 'Picker report',   src: '/pickers',                     w: 1500, crop: HDR, scroll: true },
   months:   { lab: 'Months',          src: '/months?compact=1',            w: 1500, crop: HDR },
-  people:   { lab: 'People',          src: '/people',                      w: 1500, crop: HDR },
-  packers:  { lab: 'Packer report',   src: '/packers',                     w: 1500, crop: HDR },
+  people:   { lab: 'People',          src: '/people',                      w: 1500, crop: HDR, scroll: true },
+  packers:  { lab: 'Packer report',   src: '/packers',                     w: 1500, crop: HDR, scroll: true },
+  /* drawn for a quarter, like the two /panel views: no header to cut, nothing to scroll */
+  replen:   { lab: 'Replen report',   src: '/replen?panel=1',              w: 958,  crop: null },
   none:     { lab: 'Nothing',         src: null }
 };
 /* What the panel shows before anyone chooses. The classic board and its
@@ -206,13 +213,34 @@ function place(i){
     }catch(e){ crop = 0; }
   }
   const box = cellBox();
-  const k = box.w / p.w;
-  const vh = Math.max(50, Math.ceil(box.h / k));   // the height that fills the rest of the quarter
+  let k = box.w / p.w;
+  let vh = Math.max(50, Math.ceil(box.h / k));   // the height that fills the rest of the quarter
   clip.style.width = p.w + 'px';
-  clip.style.height = vh + 'px';
   fr.style.width = p.w + 'px';
-  fr.style.height = (vh + crop) + 'px';
   fr.style.marginTop = (-crop) + 'px';
+  /* A report page that runs past the bottom of its quarter is given its
+     whole length and the quarter scrolls over it, rather than the frame
+     cutting it off where the quarter ends. Measured with the frame at the
+     quarter's own height first, so a page that fits is left exactly as it
+     was; and the page is narrowed by the width of the scroll bar so the
+     bar sits beside the last column instead of on top of it. */
+  let tall = 0;
+  if(p.scroll){
+    try{
+      fr.style.height = (vh + crop) + 'px';
+      const d = fr.contentDocument;
+      const h = d ? Math.max(d.documentElement.scrollHeight, d.body ? d.body.scrollHeight : 0) : 0;
+      if(h > vh + crop + 8) tall = h;
+    }catch(e){ tall = 0; }
+  }
+  cell.classList.toggle('scrolls', tall > 0);
+  if(tall){
+    const bar = Math.max(0, cell.offsetWidth - cell.clientWidth);
+    k = (box.w - bar) / p.w;
+    vh = Math.max(Math.ceil(box.h / k), tall - crop);
+  } else if(cell.scrollTop) cell.scrollTop = 0;
+  clip.style.height = vh + 'px';
+  fr.style.height = (vh + crop) + 'px';
   sc.style.transform = 'scale(' + k.toFixed(5) + ')';
 }
 
@@ -233,6 +261,9 @@ function build(i){
 }
 function buildAll(){ for(let i = 0; i < 4; i++) build(i); }
 function placeAll(){ for(let i = 0; i < 4; i++) place(i); }
+/* a report grows and shrinks as its data lands, so the ones that can scroll
+   are measured again every few seconds */
+setInterval(() => { for(let i = 0; i < 4; i++){ const p = PANELS[choice[i]]; if(p && p.scroll && !$('c' + i).classList.contains('hide')) place(i); } }, 4000);
 
 /* ---- the header controls ---- */
 const OPTS = Object.keys(PANELS);

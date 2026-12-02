@@ -191,6 +191,9 @@ class CloudPush {
          the task rows in this same push */
       packHist: (a.packhist && a.packhist.recent(45)) || null,
       packCfg: (a.packhist && a.packhist.settings()) || null,
+      /* the slim per-person rollup behind the packer people page: the recent
+         days as a rule, the whole year for a few pushes after a backfill */
+      packPeople: (a.packhist && a.packhist.peoplePush()) || null,
       /* The year a month at a time, already worked out. The raw rollup for a
          year is megabytes and the copy would only add it up again; the digest
          is a few kilobytes and is the same arithmetic, so it goes up instead
@@ -594,6 +597,7 @@ class CloudStore extends EventEmitter {
     this.data.pickerCfg = p.pickerCfg || null;
     this.data.packHist = p.packHist || null;
     this.data.packCfg = p.packCfg || null;
+    this.data.packPeople = p.packPeople || null;
     this.data.newestFile = p.newestFile || null;
     this.data.sentAt = p.sentAt || null;
     this.derive();

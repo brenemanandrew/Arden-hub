@@ -63,7 +63,7 @@
 </style>
 </head>
 <body>
-<div class="bar" data-page="home" data-sub="Home"></div>
+<div class="bar" data-page="home" data-sub="Summary"></div>
 <div id="stage">
   <section class="band">
     <div class="kpi" id="kShipped"><div class="lab">Shipped today</div><div class="val">–</div><div class="sub">&nbsp;</div></div>
@@ -210,7 +210,7 @@ function kuChart(hours, up, dn, nowH){
 async function loadHours(){
   let pick = null, pack = null;
   try{ pick = await (await fetch('/api/pickers?shift=live', { cache: 'no-store' })).json(); }catch(e){}
-  try{ pack = await (await fetch('/api/packers?days=2', { cache: 'no-store' })).json(); }catch(e){}
+  try{ pack = await (await fetch('/api/packers?days=2&lite=1', { cache: 'no-store' })).json(); }catch(e){}
   const live = pick && pick.live;
   let hours = (pick && pick.series && pick.series.by === 'hour') ? pick.series.x.slice() : [];
   if(!hours.length && live){ for(let h = Math.floor(live.start); h < Math.ceil(live.end); h++) hours.push(h % 24); }

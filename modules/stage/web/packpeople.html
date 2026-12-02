@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arden DC Dashboard - People: packers</title>
+<link rel="stylesheet" href="/web/board2.css">
+<style>
+  /* Everyone who packs, over a week, a month or a year: how many lines, how
+     fast, how that compares with the average packer of the same period, and
+     how much of their shift was spent packing. One row each. Click a user
+     ID to look at one person on their own; click it again for everyone.
+     The picker page of the same name measures against a standard; packing
+     has no set standard, so one is worked out from the floor: minutes for a
+     carton plus minutes for each line in it. */
+  .wrap{ max-width:1400px; margin:0 auto; padding:16px 22px 40px; }
+  .controls{ display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap; margin-bottom:12px; }
+  .seg{ display:inline-flex; border:1px solid var(--axis); border-radius:6px; overflow:hidden; }
+  .seg button{ font:inherit; font-size:13px; font-weight:700; border:none; background:var(--tile); color:var(--ink-2); padding:6px 14px; cursor:pointer; }
+  .seg button + button{ border-left:1px solid var(--axis); }
+  .seg button.on{ background:var(--amber); color:#000; }
+  .ctl{ display:flex; flex-direction:column; gap:4px; }
+  .ctl-h{ font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-2); }
+  select.dd, input.dd{ font:inherit; font-size:13px; font-weight:700; border:1px solid var(--axis); border-radius:6px; background:var(--tile); color:var(--ink); padding:6px 10px; }
+  input.dd{ font-weight:600; min-width:200px; }
+  .hint{ font-size:12px; color:var(--muted); }
+  .tiles.kpis{ grid-template-columns:repeat(5, 1fr); margin-top:4px; }
+  .kpis .tile .val{ font-size:34px; }
+  .card{ margin-top:14px; }
+  .note{ background:var(--tile); border:1px solid var(--ring); border-left:5px solid var(--warn); border-radius:8px; padding:9px 14px; font-size:13px; color:var(--ink-2); margin-bottom:12px; }
+  .note b{ color:var(--ink); }
+  table.people{ width:100%; border-collapse:collapse; font-size:14px; }
+  table.people th{ text-align:left; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2); padding:8px 8px; border-bottom:2px solid var(--axis); cursor:pointer; white-space:nowrap; user-select:none; }
+  table.people th.n, table.people td.n{ text-align:right; font-variant-numeric:tabular-nums; }
+  table.people th.on{ color:var(--ink); } table.people th.on::after{ content:' \25BE'; } table.people th.on.asc::after{ content:' \25B4'; }
+  table.people td{ padding:7px 8px; border-bottom:1px solid var(--hair); white-space:nowrap; }
+  table.people tr:hover td{ background:var(--plane); }
+  table.people td.empty{ text-align:center; color:var(--muted); padding:26px; white-space:normal; }
+  .tablewrap{ overflow-x:auto; }
+  button.who{ font:inherit; font-weight:800; background:none; border:0; color:var(--ink); cursor:pointer; padding:0; text-decoration:underline; text-decoration-color:var(--axis); text-underline-offset:3px; }
+  button.who:hover, button.who.on{ color:var(--blue); }
+  .bar2{ display:inline-block; width:90px; height:9px; background:var(--plane); border-radius:2px; overflow:hidden; vertical-align:middle; margin-right:8px; position:relative; }
+  .bar2 i{ display:block; height:100%; background:var(--blue); }
+  .bar2 i.good{ background:var(--good); } .bar2 i.warn{ background:var(--warn); } .bar2 i.bad{ background:var(--crit); }
+  .bar2 u{ position:absolute; top:0; bottom:0; left:66.7%; width:2px; background:var(--ink); opacity:.5; }
+  .pct{ font-weight:800; } .pct.good{ color:var(--good); } .pct.warn{ color:#8a5a00; } .pct.bad{ color:var(--crit); }
+  body.dark .pct.warn{ color:var(--warn); }
+  .muted{ color:var(--muted); }
+  svg.spark{ width:110px; height:26px; display:block; }
+  /* one person */
+  .who-card h2 b{ font-size:20px; letter-spacing:0; text-transform:none; color:var(--ink); }
+  .who-grid{ display:grid; grid-template-columns:1.5fr 1fr; gap:16px; align-items:start; }
+  .days{ display:flex; align-items:flex-end; gap:3px; height:170px; padding:16px 0 18px; position:relative; border-bottom:1px solid var(--axis); }
+  .days{ justify-content:center; }
+  .days .d{ flex:1 1 0; min-width:2px; max-width:46px; background:var(--blue); border-radius:2px 2px 0 0; position:relative; }
+  .days .d.good{ background:var(--good); } .days .d.bad{ background:var(--crit); } .days .d.warn{ background:var(--warn); }
+  .days .med{ position:absolute; left:0; right:0; border-top:2px dashed var(--ink); opacity:.5; }
+  .days .med span{ position:absolute; right:0; top:-17px; font-size:11px; font-weight:700; color:var(--ink-2); background:var(--tile); padding:0 4px; border-radius:3px; }
+  .daysx{ display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px; }
+  table.mini{ width:100%; border-collapse:collapse; font-size:13px; }
+  table.mini th{ text-align:right; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2); padding:5px 6px; border-bottom:1px solid var(--axis); }
+  table.mini th:first-child, table.mini td:first-child{ text-align:left; }
+  table.mini td{ text-align:right; padding:5px 6px; border-bottom:1px solid var(--hair); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .scroll{ max-height:330px; overflow:auto; }
+  @media (max-width:900px){ .who-grid{ grid-template-columns:1fr; } .tiles.kpis{ grid-template-columns:repeat(2, 1fr); grid-auto-flow:row; } }
+  @media print{ .bar, .controls{ display:none; } }
+</style>
+</head>
+<body>
+<div class="bar" data-page="packpeople" data-sub="People: packers"></div>
+<main class="wrap">
+  <div class="controls">
+    <div class="ctl"><div class="ctl-h">Period</div>
+      <div class="seg" id="period"><button data-days="7" class="on">Week</button><button data-days="30">Month</button><button data-days="365">Year</button></div></div>
+    <div class="ctl"><div class="ctl-h">Shift</div>
+      <select class="dd" id="shift"><option value="all">All shifts</option></select></div>
+    <div class="ctl"><div class="ctl-h">Find</div>
+      <input class="dd" id="find" placeholder="user ID or part of one" autocomplete="off"></div>
+    <div class="ctl"><div class="ctl-h">&nbsp;</div><a class="btn" href="/packers" title="Today, by bench and by hour">Packer performance</a></div>
+    <div style="margin-left:auto" class="hint" id="stamp"></div>
+  </div>
+  <div id="cover"></div>
+  <div class="tiles kpis" id="kpis"></div>
+  <div id="detail"></div>
+  <div class="card">
+    <h2>Everyone who packed <span id="sub"></span></h2>
+    <div class="tablewrap"><table class="people" id="tbl"><thead></thead><tbody></tbody></table></div>
+    <div class="hint" id="note" style="margin-top:8px"></div>
+  </div>
+</main>
+<script src="/web/theme.js"></script>
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const n0 = n => Math.round(n || 0).toLocaleString();
+const fmtH = h => { const m = Math.round((h || 0) * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+const fmtDay = k => new Date(k + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' });
+const fmtMD = k => new Date(k + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const fmtMonth = k => new Date(k + '-15T12:00:00').toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+/* export times are filed as wall-clock time in UTC, the way the packer page reads them */
+const clock = ms => ms ? new Date(ms).toISOString().slice(11, 16) : '';
+let DAYS = 7, SHIFT = 'all', FIND = '', SORT = 'pct', ASC = false, ONLY = null, REP = null, PERSON = null, tileN = 0;
+ONLY = (new URLSearchParams(location.search).get('who') || '').trim().toUpperCase() || null;
+try{ const s = JSON.parse(localStorage.getItem('slh-packpeople') || '{}'); if([7, 30, 365].indexOf(s.days) >= 0) DAYS = s.days; }catch(e){}
+
+const floor = () => (REP && REP.prodFloor != null) ? REP.prodFloor : 75;
+const utilCls = v => v == null ? '' : v >= floor() ? 'good' : v >= floor() - 15 ? 'warn' : 'bad';
+/* against the standard for the mix of work: at or over it is green, within 15% under amber */
+const medCls = v => v == null ? '' : v >= 100 ? 'good' : v >= 85 ? 'warn' : 'bad';
+
+const COLS = [
+  { k: 'who', lab: 'Packer', v: p => p.who, text: true },
+  { k: 'days', lab: 'Days', n: true, v: p => p.days },
+  { k: 'lines', lab: 'Lines', n: true, v: p => p.lines },
+  { k: 'cartons', lab: 'Cartons', n: true, v: p => p.cartons },
+  { k: 'lpc', lab: 'Lines / carton', n: true, v: p => p.lpc == null ? -1 : p.lpc },
+  { k: 'rate', lab: 'Lines / h', n: true, v: p => p.rate },
+  { k: 'cartonRate', lab: 'Cartons / h', n: true, v: p => p.cartonRate },
+  { k: 'pct', lab: '% of standard', n: true, v: p => p.pct == null ? -1 : p.pct },
+  { k: 'hours', lab: 'Active h', n: true, v: p => p.hours },
+  { k: 'prod', lab: 'Productive', n: true, v: p => p.prod == null ? -1 : p.prod },
+  { k: 'bench', lab: 'Mostly', v: p => p.bench || '', text: true },
+  { k: 'trend', lab: 'Trend', v: () => 0 }
+];
+
+function spark(vals, med){
+  const have = vals.filter(x => x != null);
+  if(have.length < 2) return '<span class="muted">' + (have.length ? '1 day' : '') + '</span>';
+  const W = 110, Hh = 26, mx = Math.max((med || 0) * 1.3, ...have), x = i => (i / Math.max(1, vals.length - 1)) * (W - 4) + 2, y = v => Hh - 2 - (v / mx) * (Hh - 4);
+  let d = '', prev = null;
+  vals.forEach((v, i) => { if(v == null){ prev = null; return; } d += (prev == null ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(v).toFixed(1) + ' '; prev = v; });
+  const g = med ? y(med).toFixed(1) : null;
+  return '<svg class="spark" viewBox="0 0 ' + W + ' ' + Hh + '">' + (g ? '<line x1="0" y1="' + g + '" x2="' + W + '" y2="' + g + '" stroke="var(--axis)" stroke-dasharray="3 3"/>' : '') +
+    '<path d="' + d + '" fill="none" stroke="var(--blue)" stroke-width="1.8"/></svg>';
+}
+function tile(label, val, sub, cls){
+  return '<div class="tile" data-mod="pp-' + (tileN++) + '"><div class="lab">' + label + '</div><div class="val">' + val + '</div><div class="sub ' + (cls || '') + '">' + (sub || '&nbsp;') + '</div></div>';
+}
+
+async function load(){
+  try{
+    const r = await fetch('/api/packers/people?days=' + DAYS + (SHIFT !== 'all' ? '&shift=' + encodeURIComponent(SHIFT) : ''), { cache: 'no-store' });
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    REP = await r.json();
+    PERSON = null;
+    render();
+  }catch(e){
+    $('tbl').querySelector('tbody').innerHTML = '<tr><td colspan="12" class="empty">Cannot reach the service. Try again in a moment.</td></tr>';
+  }
+}
+
+function render(){
+  const rep = REP; if(!rep) return;
+  $('period').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.days === DAYS));
+  const sh = $('shift');
+  if(rep.shiftNames && sh.options.length !== rep.shiftNames.length + 1){
+    sh.innerHTML = '<option value="all">All shifts</option>' + rep.shiftNames.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+    sh.value = rep.shiftNames.indexOf(SHIFT) >= 0 ? SHIFT : 'all';
+  }
+  const label = DAYS === 7 ? 'last 7 days' : DAYS === 30 ? 'last 30 days' : 'last 365 days';
+  $('stamp').textContent = rep.daysWithData ? ('from ' + rep.daysWithData + ' day' + (rep.daysWithData === 1 ? '' : 's') + ' of records' + (rep.shiftName ? ', ' + rep.shiftName + ' shift only' : '')) : 'no records for this period';
+  $('sub').textContent = label + (rep.shiftName ? ', ' + rep.shiftName + ' shift' : '');
+
+  /* how far back the pack history really goes: a year button over two
+     months of records should say so rather than look like a quiet year */
+  const cv = rep.coverage || {}, short = cv.from && rep.days > 31 && (Date.now() - new Date(cv.from + 'T12:00:00').getTime()) / 86400000 < rep.days - 20;
+  const bf = rep.backfill && rep.backfill.running;
+  $('cover').innerHTML = (bf || short) ? '<div class="note">' +
+    (bf ? '<b>The history is being fetched from SAP now</b>' + (rep.backfill.steps ? ' (' + (rep.backfill.step || 0) + ' of ' + rep.backfill.steps + ' windows)' : '') + '; the live board waits until it is done, and this page fills in as it goes. ' : '') +
+    (short ? 'Pack history on file runs from <b>' + esc(fmtMD(cv.from)) + '</b> (' + cv.days + ' days). ' + (bf ? '' : (rep.cloud ? 'The host PC fetches the rest of the year by itself the first time no shift is running.' : 'The rest of the year is fetched by itself the first time no shift is running, or now from Settings &rsaquo; Backfill (365 days, "run it again anyway").')) : '') +
+    '</div>' : '';
+
+  let people = rep.people.filter(p => p.lines > 0);
+  if(FIND) people = people.filter(p => p.who.toLowerCase().indexOf(FIND) >= 0);
+  const all = people;
+  if(ONLY && !people.some(p => p.who === ONLY)) ONLY = null;
+  if(ONLY) people = people.filter(p => p.who === ONLY);
+  const col = COLS.find(c => c.k === SORT) || COLS[7];
+  people.sort((a, b) => { const x = col.v(a), y = col.v(b); const r = col.text ? String(x).localeCompare(String(y)) : (x - y); return ASC ? r : -r; });
+
+  const s = rep.summary || {};
+  const us = all.map(p => p.prod).filter(x => x != null);
+  const avgProd = us.length ? Math.round(us.reduce((t, x) => t + x, 0) / us.length) : null;
+  tileN = 0;
+  $('kpis').innerHTML =
+    tile('Packers', all.length, label) +
+    tile('Lines packed', n0(s.lines), n0(s.cartons) + ' cartons · ' + n0(s.pieces) + ' pieces') +
+    tile('Crew rate', (s.rate || 0) + '<small>/h</small>', 'lines an active hour, everyone together · ' + n0(s.hours) + ' h') +
+    tile('Against standard', rep.crewPct == null ? '&ndash;' : rep.crewPct + '<small>%</small>', (rep.standard ? rep.standard.perCarton + ' min a carton + ' + rep.standard.perLine + ' min a line' : ''), medCls(rep.crewPct)) +
+    tile('Productive time', avgProd == null ? '&ndash;' : avgProd + '<small>%</small>', 'of ' + (rep.dayHours || 6.5) + ' packing hours a shift, floor ' + floor() + '%', utilCls(avgProd));
+
+  $('tbl').querySelector('thead').innerHTML = '<tr>' + COLS.map(c => '<th class="' + (c.n ? 'n ' : '') + (c.k === SORT ? 'on ' + (ASC ? 'asc' : '') : '') + '" data-k="' + c.k + '">' + c.lab + '</th>').join('') + '</tr>';
+  $('tbl').querySelector('tbody').innerHTML = people.length ? people.map(p =>
+    '<tr><td><button class="who' + (ONLY === p.who ? ' on' : '') + '" data-who="' + esc(p.who) + '" title="' + (ONLY ? 'Click for everyone' : 'Click to see this person on their own') + '">' + esc(p.who) + '</button></td>' +
+    '<td class="n">' + p.days + '</td><td class="n">' + n0(p.lines) + '</td><td class="n">' + n0(p.cartons) + '</td><td class="n">' + (p.lpc == null ? '&ndash;' : p.lpc.toFixed(1)) + '</td>' +
+    '<td class="n">' + p.rate.toFixed(1) + '</td><td class="n">' + (p.cartonRate || 0).toFixed(1) + '</td>' +
+    '<td class="n"><span class="bar2"><i class="' + medCls(p.pct) + '" style="width:' + Math.min(100, (p.pct || 0) / 1.5).toFixed(0) + '%"></i><u></u></span><span class="pct ' + medCls(p.pct) + '">' + (p.pct == null ? '&ndash;' : p.pct + '%') + '</span></td>' +
+    '<td class="n">' + fmtH(p.hours) + '</td>' +
+    '<td class="n"><span class="pct ' + utilCls(p.prod) + '">' + (p.prod == null ? '&ndash;' : p.prod + '%') + '</span></td>' +
+    '<td>' + esc(p.bench || '') + (p.benches > 1 ? ' <span class="muted">+' + (p.benches - 1) + '</span>' : '') + '</td>' +
+    '<td>' + spark((rep.series.people[p.who] || []), 100) + '</td></tr>').join('')
+    : '<tr><td colspan="12" class="empty">' + (FIND ? 'Nobody matches "' + esc(FIND) + '".' : 'No pack lines recorded for this period.') + '</td></tr>';
+  const sd = rep.standard || {};
+  $('note').textContent = 'A line is one product packed into one carton at a PK bench. % of standard is what the work was worth against the active time it took: ' + sd.perCarton + ' minutes for every carton plus ' + sd.perLine +
+    ' for every line in it, so somebody packing one-line cartons and somebody packing ten-line cartons are read on the same scale; 100% is the usual pace for the mix they had. ' +
+    (sd.basis === 'fit' ? 'The two figures are worked out from the last six weeks here (' + sd.shifts + ' packer-shifts, the fastest quarter left out).' : sd.basis === 'set' ? 'The two figures are set in the settings.' : 'The two figures are the starting ones; they are worked out from this floor once there are thirty packer-shifts on file.') +
+    ' Active hours follow the picker page: every confirmation counts the person as working for the next ' + (rep.windowMin || 30) + ' minutes, breaks and closed time taken out. Productive is active hours against ' + (rep.dayHours || 6.5) + ' packing hours for each shift worked.';
+  document.querySelectorAll('#tbl th').forEach(th => th.onclick = () => { const k = th.dataset.k; if(k === 'trend') return; if(SORT === k) ASC = !ASC; else { SORT = k; ASC = k === 'who' || k === 'bench'; } render(); });
+  document.querySelectorAll('#tbl .who').forEach(b => b.onclick = () => { ONLY = ONLY === b.dataset.who ? null : b.dataset.who; PERSON = null; render(); });
+  renderDetail(ONLY ? rep.people.find(p => p.who === ONLY) : null);
+}
+
+/* ---- one person: the period day by day against the median, every month
+   on file, and each shift behind it ---- */
+async function renderDetail(p){
+  const box = $('detail');
+  if(!p){ box.innerHTML = ''; return; }
+  if(!PERSON || PERSON.who !== p.who || PERSON.days !== DAYS){
+    try{
+      const r = await fetch('/api/packers/person?who=' + encodeURIComponent(p.who) + '&days=' + DAYS + (SHIFT !== 'all' ? '&shift=' + encodeURIComponent(SHIFT) : ''), { cache: 'no-store' });
+      PERSON = await r.json(); PERSON.days = DAYS;
+    }catch(e){ PERSON = { who: p.who, days: DAYS, rows: [], months: [] }; }
+    if(ONLY !== p.who) return;
+  }
+  const med = 100, x = REP.series.x, vals = REP.series.people[p.who] || [];
+  const mx = Math.max((med || 0) * 1.25, ...vals.filter(v => v != null), 1);
+  const bars = x.map((d, i) => { const v = vals[i]; if(v == null) return '<div class="d" style="height:0;background:none" title="' + esc(fmtDay(d)) + ': did not pack"></div>';
+    const cls = med ? medCls(Math.round(v / med * 100)) : ''; return '<div class="d ' + cls + '" style="height:' + (v / mx * 100).toFixed(1) + '%" title="' + esc(fmtDay(d)) + ': ' + v + '% of standard"></div>'; }).join('');
+  const best = PERSON.rows.slice().sort((a, b) => (b.pct || 0) - (a.pct || 0))[0];
+  box.innerHTML = '<div class="card who-card"><h2><b>' + esc(p.who) + '</b><span>' + n0(p.lines) + ' lines over ' + p.days + ' day' + (p.days === 1 ? '' : 's') + ' · ' + p.rate.toFixed(1) + ' lines/h' +
+      ' · ' + n0(p.cartons) + ' cartons' + (p.pct != null ? ' · ' + p.pct + '% of standard' : '') + (best ? ' · best day ' + esc(fmtDay(best.day)) + ' at ' + best.pct + '%' : '') + '</span></h2>' +
+    '<div class="who-grid"><div>' +
+      '<div class="days">' + bars + (med ? '<div class="med" style="bottom:' + (18 + med / mx * 136).toFixed(1) + 'px"><span>standard</span></div>' : '') + '</div>' +
+      '<div class="daysx"><span>' + (x.length ? esc(fmtDay(x[0])) : '') + '</span><span>% of standard, each day they packed</span><span>' + (x.length ? esc(fmtDay(x[x.length - 1])) : '') + '</span></div>' +
+      '<div class="scroll" style="margin-top:12px"><table class="mini"><thead><tr><th>Shift</th><th>Lines</th><th>Cartons</th><th>Lines/h</th><th>% std</th><th>Active</th><th>Productive</th><th>Bench</th><th>First</th><th>Last</th></tr></thead><tbody>' +
+        (PERSON.rows.map(r => '<tr><td>' + esc(fmtDay(r.day)) + ' ' + esc(r.shift) + '</td><td>' + n0(r.lines) + '</td><td>' + n0(r.cartons) + '</td><td>' + r.rate.toFixed(1) + '</td><td><span class="pct ' + medCls(r.pct) + '">' + (r.pct == null ? '&ndash;' : r.pct + '%') + '</span></td><td>' + fmtH(r.hours) + '</td><td><span class="pct ' + utilCls(r.prod) + '">' + r.prod + '%</span></td><td>' + esc(r.bench || '') + '</td><td>' + clock(r.first) + '</td><td>' + clock(r.last) + '</td></tr>').join('') || '<tr><td colspan="9" class="muted">No shifts in this period.</td></tr>') +
+      '</tbody></table></div>' +
+    '</div><div>' +
+      '<table class="mini"><thead><tr><th>Month</th><th>Days</th><th>Lines</th><th>Cartons</th><th>% std</th><th>Active h</th><th>Productive</th></tr></thead><tbody>' +
+        (PERSON.months.slice().reverse().map(m => '<tr><td>' + esc(fmtMonth(m.month)) + '</td><td>' + m.days + '</td><td>' + n0(m.lines) + '</td><td>' + n0(m.cartons) + '</td><td><span class="pct ' + medCls(m.pct) + '">' + (m.pct == null ? '&ndash;' : m.pct + '%') + '</span></td><td>' + (m.hours || 0).toFixed(1) + '</td><td><span class="pct ' + utilCls(m.prod) + '">' + (m.prod == null ? '&ndash;' : m.prod + '%') + '</span></td></tr>').join('') || '<tr><td colspan="6" class="muted">Nothing on file.</td></tr>') +
+      '</tbody></table><div class="hint" style="margin-top:6px">every month on file for this packer, whatever the period above</div>' +
+    '</div></div></div>';
+}
+
+$('period').querySelectorAll('button').forEach(b => b.onclick = () => { DAYS = +b.dataset.days; try{ localStorage.setItem('slh-packpeople', JSON.stringify({ days: DAYS })); }catch(e){} load(); });
+$('shift').onchange = () => { SHIFT = $('shift').value; load(); };
+$('find').oninput = () => { FIND = $('find').value.trim().toLowerCase(); render(); };
+load();
+setInterval(load, 120000);
+let timer = null;
+try{ const es = new EventSource('/api/events'); es.addEventListener('data', () => { if(timer) clearTimeout(timer); timer = setTimeout(load, 2000); }); }catch(e){}
+})();
+</script>
+</body>
+</html>

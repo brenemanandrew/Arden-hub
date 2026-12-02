@@ -3,18 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Arden DC Dashboard - Overview (test)</title>
+<title>Arden DC Dashboard</title>
 <link rel="icon" href="/favicon.ico">
 <style>
-  /* TEST PAGE. One screen for everything, each card opens the page behind it.
+  /* The front page. One screen for everything, each card opens the page behind it.
      Drawn on a fixed 1920x1080 stage and scaled to the screen, like the quad,
      so a wall panel, a monitor and a laptop all show the same layout.
      Reads only what the app already serves: /api/board, /api/pickers,
      /api/packers, /api/months, /api/status. */
-  :root{ --bg:#0e1012; --tile:#171a1d; --tile2:#1d2125; --ring:#2a2f34; --hair:#23282d; --ink:#f2f4f5; --ink2:#b7bec4; --mut:#7d868e;
+  :root{ --fp:#4b8fe0; --fpT:#1c3350; --pl:#b07be6; --plT:#3a2752; --pk:#FFC000; --pa:#43a047; --bg:#0e1012; --tile:#171a1d; --tile2:#1d2125; --ring:#2a2f34; --hair:#23282d; --ink:#f2f4f5; --ink2:#b7bec4; --mut:#7d868e;
          --amber:#f5a623; --ok:#3fb27f; --warn:#e8b341; --crit:#e5484d; --blue:#4b8fe0; --track:#262b30;
          --lnG:#173a2a; --lnY:#4a3c12; --lnR:#4d1c1f; --lnE:#22272c; --hosp:#1c2340; }
-  body.light{ --bg:#eef0f2; --tile:#fff; --tile2:#f3f5f7; --ring:#d5dade; --hair:#e6e9ec; --ink:#14181c; --ink2:#4a535b; --mut:#6b747c;
+  body.light{ --fpT:#cfe0f6; --plT:#e6d8f8; --bg:#eef0f2; --tile:#fff; --tile2:#f3f5f7; --ring:#d5dade; --hair:#e6e9ec; --ink:#14181c; --ink2:#4a535b; --mut:#6b747c;
          --track:#e3e7ea; --lnG:#d4efe1; --lnY:#fbedc4; --lnR:#f9d3d4; --lnE:#eceff1; --hosp:#dfe6fb; }
   *{ box-sizing:border-box; }
   html,body{ margin:0; height:100%; overflow:hidden; background:#000; }
@@ -57,7 +57,16 @@
   .bar{ height:16px; border-radius:8px; background:var(--track); overflow:hidden; margin-top:12px; } .bar i{ display:block; height:100%; background:var(--ok); border-radius:8px; }
   .split{ display:flex; height:120px; } .split>div{ flex:1; padding:0 12px; min-width:0; } .split>div+div{ border-left:2px solid var(--ring); }
   .k{ font-size:13px; color:var(--mut); font-weight:800; letter-spacing:.06em; }
-  .rep{ display:flex; align-items:center; gap:18px; } .rep .rows div{ font-size:18px; margin:6px 0; color:var(--ink2); } .rep .rows b{ font-size:34px; color:var(--ink); margin-left:8px; }
+  /* replenishment: two rings, one a rack type, each read against its own rate */
+  .rep{ display:flex; align-items:center; gap:14px; margin-top:-4px; }
+  .rep svg{ flex:0 0 auto; }
+  .rep .rows{ min-width:0; flex:1; }
+  .rep .oc{ display:flex; gap:12px; font-size:12px; color:var(--ink2); font-weight:700; white-space:nowrap; }
+  .rep .oc b{ font-size:25px; color:var(--ink); margin-left:5px; font-variant-numeric:tabular-nums; }
+  .rep .rk{ display:grid; grid-template-columns:14px 1fr auto; gap:6px; align-items:center; font-size:14px; font-weight:800; color:var(--ink); margin-top:6px; white-space:nowrap; line-height:1.15; }
+  .rep .rk i{ width:11px; height:11px; border-radius:3px; display:inline-block; align-self:center; }
+  .rep .rk b{ color:var(--ink); font-size:19px; font-variant-numeric:tabular-nums; }
+  .rep .rk small{ color:var(--mut); font-weight:700; font-size:12px; display:block; }
   .na{ color:var(--mut); font-size:15px; line-height:1.4; margin-top:10px; }
 
   .lanes{ position:absolute; top:44px; left:18px; right:18px; bottom:14px; display:grid; grid-template-columns:repeat(10,1fr); grid-auto-rows:minmax(0,1fr); gap:6px; }
@@ -69,18 +78,27 @@
   .legend i{ display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
 
   table{ width:100%; border-collapse:collapse; font-size:15px; } td{ padding:7px 6px; border-bottom:1px solid var(--hair); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:330px; }
+  /* Next up has two columns of the grid to itself, so the reason a lane is waiting can be read to the end */
+  #next table{ table-layout:fixed; } #next td{ max-width:none; } #next td:first-child{ width:66px; } #next td.n{ width:150px; }
   td.n{ text-align:right; font-weight:800; }
   .tag{ font-size:11px; font-weight:900; padding:3px 7px; border-radius:5px; letter-spacing:.05em; }
   .tag.x{ background:var(--crit); color:#fff; } .tag.c{ background:#2b3a4f; color:#9cc3f5; } .tag.a{ background:var(--warn); color:#000; } .tag.r{ background:var(--ok); color:#000; }
 
-  .mo{ display:grid; grid-template-columns:72px 1fr 56px; gap:10px; align-items:center; font-size:15px; font-weight:700; margin:12px 0; }
+  .mo{ display:grid; grid-template-columns:72px 1fr 56px; gap:10px; align-items:center; font-size:15px; font-weight:700; margin:8px 0; }
   .mo .tr{ height:18px; background:var(--track); border-radius:9px; overflow:hidden; } .mo .tr i{ display:block; height:100%; background:var(--amber); }
   .mo .tr i.good{ background:var(--ok); } .mo .n{ text-align:right; color:var(--ink2); }
 
-  .ops{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:10px; }
+  .ops{ display:grid; grid-template-columns:repeat(3,1fr) 14px repeat(3,1fr); gap:10px; margin-bottom:10px; }
+  .ops .s.pk{ border-left:4px solid var(--pk); } .ops .s.pa{ border-left:4px solid var(--pa); }
   .ops .s{ background:var(--tile2); border-radius:8px; padding:10px 12px; } .ops .s b{ display:block; font-size:30px; font-variant-numeric:tabular-nums; }
   .ops .s span{ font-size:12px; color:var(--mut); font-weight:800; letter-spacing:.06em; }
-  .chart{ position:absolute; left:18px; right:18px; bottom:12px; top:150px; }
+  .chart{ position:absolute; left:18px; right:18px; bottom:34px; top:138px; }
+  .chart .pk{ fill:var(--pk); } .chart .pa{ fill:var(--pa); }
+  .chart .zero{ stroke:var(--ring); stroke-width:2; } .chart .zero.now{ stroke:var(--ink); }
+  .kfoot{ position:absolute; left:18px; right:18px; bottom:9px; display:flex; gap:16px; align-items:center; font-size:12px; font-weight:700; color:var(--ink2); }
+  .kfoot i{ display:inline-block; width:12px; height:11px; border-radius:2px; vertical-align:-1px; margin-right:5px; }
+  .kfoot .note{ margin-left:auto; color:var(--ink); }
+  .c h2 .go + .go{ margin-left:8px; }
   .chart svg{ width:100%; height:100%; display:block; }
   .chart text{ font:800 13px "Segoe UI", system-ui, sans-serif; fill:var(--mut); } .chart text.now{ fill:var(--amber); } .chart text.v{ fill:var(--ink2); font-weight:700; }
   .foot{ position:absolute; bottom:10px; left:18px; right:18px; font-size:12px; color:var(--mut); }
@@ -100,7 +118,6 @@
 <header>
   <img src="/web/logo.png" alt="Hubbell">
   <div class="t">ARDEN DC <b>DASHBOARD</b></div>
-  <span class="test" title="This page is a test. Nothing else links to it except the Stage menu.">TEST</span>
   <span class="feed" id="feedText">connecting...</span>
   <div class="grow"></div>
   <div class="viewer" id="viewer" title="Who is looking at this board">
@@ -118,15 +135,18 @@
     <a href="/tv">Floor TV (lanes)</a>
     <a href="/ops">Ops view</a>
     <a href="/board">Classic board</a>
+    <a href="/summary">Summary (the previous front page)</a>
     <a href="/quad">Wall panel (quad)</a>
     <hr>
     <a href="/pickers">Picker report</a>
     <a href="/packers">Packer report</a>
-    <a href="/test/replen">Replen report</a>
+    <a href="/replen">Replen report</a>
     <a href="/people">People</a>
     <a href="/months">Months</a>
     <hr>
+    <a href="/data">Get the data</a>
     <a href="/help">Help</a>
+    <a href="/admin">Settings</a>
   </nav>
 </header>
 
@@ -150,10 +170,10 @@
     </div>
     <div class="help"><b>In progress</b>Orders sitting in the staging lanes, split at 4 hours by their oldest tote. Opens the ops view.</div>
   </div>
-  <div class="c" data-go="/test/replen" id="cRepl">
+  <div class="c" data-go="/replen" id="cRepl">
     <h2>Replenishment <span class="go">REPLENS &rsaquo;</span></h2>
     <div id="replBody"><div class="na">Waiting for the warehouse task feed.</div></div>
-    <div class="help"><b>Replenishment</b>REPL tasks from today's warehouse task export. Open: no status yet. Complete: confirmed REPL tasks divided by 2, since each replen confirms twice (the reason the SAP "Confirmed replens" report is not used). Opens the replen report: who is replenishing, how fast, and into which racks.</div>
+    <div class="help"><b>Replenishment</b>REPL tasks from today's warehouse task export. Open: not started. Complete: confirmed REPL steps divided by 2, since each replen confirms twice. The rings are the crew's rate against the standard: the outer one forward pick (flow and static racks, 12 an hour), the inner one P007 (pallet land, 8 an hour). A full ring is at standard; the number in the middle is the two together. Opens the replen report: who is replenishing, how fast, and into which racks.</div>
   </div>
 
   <div class="c" data-go="/tv" id="cLanes" style="grid-column:span 2">
@@ -161,31 +181,29 @@
     <div class="lanes" id="lanes"></div>
     <div class="help"><b>Staging lane overview</b>Every lane as a box, coloured by the age of its oldest tote, plus the hospital lanes. Tap a lane for its orders. Tap anywhere else for the floor lane board.</div>
   </div>
-  <div class="c" data-go="/ops" id="cNext">
+  <div class="c" data-go="/ops" id="cNext" style="grid-column:span 2">
     <h2>Next up <span class="s">clear next + exceptions</span><span class="go">OPS &rsaquo;</span></h2>
     <div id="next"></div>
     <div class="help"><b>Next up</b>What to clear next (oldest lanes first) and the exceptions someone has to go and fix, in one list. LATE is past the red line, FIX needs a person, READY can ship now. Opens the ops view.</div>
   </div>
-  <div class="c" data-go="/months" id="cMonths" style="grid-row:span 2">
+
+  <div class="c" data-go="/pickers" id="cOps" style="grid-column:span 3">
+    <h2>Pick and pack <span class="s" id="pickOpsSub"></span><span class="go">PICKER REPORT &rsaquo;</span><span class="go" data-href="/packers">PACKER REPORT &rsaquo;</span></h2>
+    <div class="ops">
+      <div class="s pk"><span>PICKERS ON</span><b id="poP">-</b></div><div class="s pk"><span>PICKS / HR</span><b id="poR">-</b></div><div class="s pk"><span>OPEN PICK TASKS</span><b id="poO">-</b></div>
+      <div></div>
+      <div class="s pa"><span>PACKERS ON</span><b id="paP">-</b></div><div class="s pa"><span>PACK LINES / HR</span><b id="paR">-</b></div><div class="s pa"><span>LINES PACKED</span><b id="paL">-</b></div>
+    </div>
+    <div class="chart" id="kuChart"></div>
+    <div class="kfoot"><span><i style="background:var(--pk)"></i>pick lines, up</span><span><i style="background:var(--pa)"></i>pack lines, down</span><span class="note" id="kuNote"></span></div>
+    <div class="help"><b>Pick and pack</b>Who is on and how fast, then the shift hour by hour on one scale: pick lines up in amber, pack lines down in green. When the amber is taller than the green, pack is falling behind pick. Opens the picker report; the second button opens the packer report.</div>
+  </div>
+  <div class="c" data-go="/months" id="cMonths">
     <h2>Monthly perf <span class="go">MONTHS &rsaquo;</span></h2>
     <div class="k" style="margin:4px 0 6px">PICKS VS STANDARD, LAST 6 MONTHS</div>
     <div id="months"><div class="na">Loading...</div></div>
-    <div id="monthNow" style="border-top:1px solid var(--ring);margin-top:18px;padding-top:14px"></div>
-    <div class="foot">Tap for every month and every day on the Months page.</div>
+    <div id="monthNow" style="border-top:1px solid var(--ring);margin-top:12px;padding-top:10px"></div>
     <div class="help"><b>Monthly perf</b>Each month's picks against what those hours should have produced at each area's standard, up to 6 months. Opens the Months page.</div>
-  </div>
-
-  <div class="c" data-go="/pickers" id="cPickOps" style="grid-column:span 2">
-    <h2>Pick ops <span class="s" id="pickOpsSub"></span><span class="go">PICKER REPORT &rsaquo;</span></h2>
-    <div class="ops"><div class="s"><span>PICKERS ON</span><b id="poP">-</b></div><div class="s"><span>PICKS / HR</span><b id="poR">-</b></div><div class="s"><span>OPEN PICK TASKS</span><b id="poO">-</b></div></div>
-    <div class="chart" id="pickChart"></div>
-    <div class="help"><b>Pick ops</b>Who is picking, the crew's rate, open pick tasks, and picks in each hour of the shift. The amber hour is now. Opens the picker report.</div>
-  </div>
-  <div class="c" data-go="/packers" id="cPackOps">
-    <h2>Pack ops <span class="go">PACKER REPORT &rsaquo;</span></h2>
-    <div class="ops"><div class="s"><span>PACKERS ON</span><b id="paP">-</b></div><div class="s"><span>LINES / HR</span><b id="paR">-</b></div><div class="s"><span>LINES TODAY</span><b id="paL">-</b></div></div>
-    <div class="chart" id="packChart"></div>
-    <div class="help"><b>Pack ops</b>Packers today, lines an hour, lines packed, and lines in each hour. Opens the packer report.</div>
   </div>
 </main>
 <div id="pop"></div>
@@ -219,7 +237,8 @@ tick(); setInterval(tick, 10000);
 document.querySelectorAll('.c[data-go]').forEach(c => c.addEventListener('click', e => {
   if(document.body.classList.contains('tour')){ document.body.classList.remove('tour'); return; }
   if(e.target.closest('.ln[data-bin]')) return;
-  location.href = c.dataset.go;
+  const alt = e.target.closest('[data-href]');
+  location.href = alt ? alt.dataset.href : c.dataset.go;
 }));
 document.addEventListener('click', e => {
   if(!e.target.closest('#menu') && !e.target.closest('#bMenu')) $('menu').classList.remove('open');
@@ -264,18 +283,32 @@ function progCard(b){
   $('progOld').textContent = old ? 'oldest ' + old.age + ' (' + old.lane + ')' : 'nothing staged';
 }
 
-function replCard(b){
+/* Replenishment. Open and complete are counts. The rings are the rate:
+   each is a rack type, a full turn is that rack's standard, and the bright
+   arc is how much of it the crew is making. Outer, forward pick (flow and
+   static, 12 an hour). Inner, P007 (pallet land, 8 an hour). The number in
+   the middle is both together, work earned over hours worked. */
+function replCard(b, rep){
   const r = b.replen;
   if(!r || !r.available){ $('replBody').innerHTML = '<div class="na">Not available: ' + esc((r && r.reason) || 'this build has no replen count') + '</div>'; return; }
-  const tot = r.open + r.complete, pct = tot ? Math.round(r.complete / tot * 100) : 0;
-  const C = 100, done = tot ? r.complete / tot * C : 0;
-  $('replBody').innerHTML = '<div class="rep"><svg width="130" height="130" viewBox="0 0 42 42">' +
-    '<circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--track)" stroke-width="7"/>' +
-    (tot ? '<circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--ok)" stroke-width="7" stroke-dasharray="' + done + ' ' + (C - done) + '" transform="rotate(-90 21 21)"/>' +
-           '<circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--amber)" stroke-width="7" stroke-dasharray="' + (C - done) + ' ' + done + '" stroke-dashoffset="' + (-done) + '" transform="rotate(-90 21 21)"/>' : '') +
-    '<text x="21" y="24" text-anchor="middle" font-size="9" font-weight="900" fill="var(--ink)">' + (tot ? pct + '%' : '-') + '</text></svg>' +
-    '<div class="rows"><div><span style="color:var(--amber)">&#9632;</span> Open<b>' + n0(r.open) + '</b></div>' +
-    '<div><span style="color:var(--ok)">&#9632;</span> Complete<b>' + n0(r.complete) + '</b></div></div></div>';
+  const sd = rep && rep.available && rep.standard, g = (sd && sd.groups) || {};
+  const ring = (rad, sw, x, colour, track) => {
+    const C = 2 * Math.PI * rad, p = x && x.pct != null ? Math.max(0, Math.min(100, x.pct)) : 0, on = C * p / 100;
+    return '<circle cx="60" cy="60" r="' + rad + '" fill="none" stroke="' + track + '" stroke-width="' + sw + '"/>' +
+      (on > 0 ? '<circle cx="60" cy="60" r="' + rad + '" fill="none" stroke="' + colour + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-dasharray="' + on.toFixed(1) + ' ' + (C - on).toFixed(1) + '" transform="rotate(-90 60 60)"/>' : '');
+  };
+  const pctCol = p => p == null ? 'var(--ink)' : p >= 100 ? 'var(--ok)' : p >= 85 ? 'var(--warn)' : 'var(--crit)';
+  const row = (x, colour, name) => '<div class="rk"><i style="background:' + colour + '"></i><span>' + name + '<small>' +
+    (x && x.rate != null ? x.rate + ' of ' + x.target + ' an hour' : 'no rate yet') + '</small></span><b style="color:' + pctCol(x && x.pct) + '">' + (x && x.pct != null ? x.pct + '%' : '-') + '</b></div>';
+  $('replBody').innerHTML = '<div class="rep"><svg width="118" height="118" viewBox="0 0 120 120">' +
+    ring(50, 11, g.fp, 'var(--fp)', 'var(--fpT)') + ring(35, 11, g.pl, 'var(--pl)', 'var(--plT)') +
+    '<text x="60" y="' + (sd ? 62 : 66) + '" text-anchor="middle" font-size="19" font-weight="900" fill="' + pctCol(sd && sd.pct) + '">' + (sd && sd.pct != null ? sd.pct + '%' : '-') + '</text>' +
+    (sd ? '<text x="60" y="74" text-anchor="middle" font-size="7.5" font-weight="800" fill="var(--mut)">OF STANDARD</text>' : '') + '</svg>' +
+    '<div class="rows"><div class="oc"><span>Open<b>' + n0(r.open) + '</b></span><span>Complete<b>' + n0(r.complete) + '</b></span></div>' +
+    (sd ? row(g.fp, 'var(--fp)', 'Forward pick') + row(g.pl, 'var(--pl)', 'P007') +
+          '<div class="rk" style="grid-template-columns:1fr"><small>' + sd.crew + ' on replen · ' + sd.workHours + ' h earned in ' + sd.activeHours + ' h</small></div>'
+        : '<div class="rk" style="grid-template-columns:1fr"><small>' + esc(rep && rep.available ? 'No rate: the export has no destination storage type.' : 'Rates are loading.') + '</small></div>') +
+    '</div></div>';
 }
 
 function lanesCard(b){
@@ -316,19 +349,27 @@ function nextCard(b){
     (rows.length > 7 ? '<div class="sub">' + (rows.length - 7) + ' more on the ops view</div>' : '') : '<div class="na">Nothing to clear and nothing to fix.</div>';
 }
 
-function hourChart(el, hours, vals, nowH, color){
-  if(!hours.length || !vals.some(v => v)){ el.innerHTML = '<div class="na">Nothing this shift yet.</div>'; return; }
-  const W = 900, H = 270, base = 238, top = 22, bw = W / hours.length;
-  const best = Math.max.apply(null, vals.concat([1])), sc = (base - top) / best;
-  let s = '';
+const hhmm = h => { const t = ((h % 24) + 24) % 24; return (t === 0 ? 12 : t > 12 ? t - 12 : t) + (t < 12 ? 'a' : 'p'); };
+/* One chart, the same as the front page's: pick lines up from the zero
+   line, pack lines down from it, on one scale, so a floor that is picking
+   faster than it packs has a different look from one that is draining. */
+function kuChart(el, hours, up, dn, nowH){
+  if(!hours.length || !(up.some(v => v) || dn.some(v => v))){ el.innerHTML = '<div class="na">Nothing this shift yet.</div>'; return; }
+  const PW = 1400, PH = 250, mid = 118, pad = 18, bw = PW / hours.length;
+  const best = Math.max.apply(null, up.concat(dn).map(v => v || 0).concat([1]));
+  const scale = (mid - pad - 16) / best;
+  let out = '';
   hours.forEach((h, i) => {
-    const v = vals[i] || 0, x = i * bw, cx = (x + bw / 2).toFixed(1), hh = v * sc, now = nowH != null && Math.floor(nowH) === h;
-    if(v){ s += '<rect x="' + (x + bw * .12).toFixed(1) + '" y="' + (base - hh).toFixed(1) + '" width="' + (bw * .76).toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="3" fill="' + color + '"' + (now ? ' opacity=".6"' : '') + '/>' +
-      '<text class="v" x="' + cx + '" y="' + (base - hh - 5).toFixed(1) + '" text-anchor="middle">' + v + '</text>'; }
-    const t = ((h % 24) + 24) % 24;
-    s += '<text class="' + (now ? 'now' : '') + '" x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle">' + ((t === 0 ? 12 : t > 12 ? t - 12 : t) + (t < 12 ? 'a' : 'p')) + '</text>';
+    const u = up[i] || 0, d = dn[i] || 0, x = i * bw, now = nowH != null && Math.floor(nowH) === h;
+    const cx = (x + bw / 2).toFixed(1), x0 = (x + bw * .14).toFixed(1), w = (bw * .72).toFixed(1);
+    if(u){ const hh = u * scale; out += '<rect class="pk" x="' + x0 + '" y="' + (mid - hh).toFixed(1) + '" width="' + w + '" height="' + hh.toFixed(1) + '" rx="3"' + (now ? ' opacity=".6"' : '') + '></rect>' +
+      '<text class="v" x="' + cx + '" y="' + (mid - hh - 4).toFixed(1) + '" text-anchor="middle">' + u + '</text>'; }
+    if(d){ const hh = d * scale; out += '<rect class="pa" x="' + x0 + '" y="' + (mid + 3) + '" width="' + w + '" height="' + hh.toFixed(1) + '" rx="3"' + (now ? ' opacity=".6"' : '') + '></rect>' +
+      '<text class="v" x="' + cx + '" y="' + (mid + 3 + hh + 14).toFixed(1) + '" text-anchor="middle">' + d + '</text>'; }
+    out += '<line class="zero' + (now ? ' now' : '') + '" x1="' + x0 + '" x2="' + (x + bw * .86).toFixed(1) + '" y1="' + mid + '" y2="' + mid + '"></line>';
+    out += '<text class="' + (now ? 'now' : '') + '" x="' + cx + '" y="' + (PH - 3) + '" text-anchor="middle">' + hhmm(h) + '</text>';
   });
-  el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + s + '</svg>';
+  el.innerHTML = '<svg viewBox="0 0 ' + PW + ' ' + PH + '" preserveAspectRatio="none">' + out + '</svg>';
 }
 
 function pickCards(b, pick){
@@ -348,15 +389,15 @@ function pickCards(b, pick){
   $('poP').textContent = n0(ps.pickers);
   $('poR').textContent = ps.hours ? n0(ps.picks / Math.max(0.25, (live ? Math.max(0.25, live.nowH - live.start) : ps.hours / Math.max(1, ps.pickers)))) : '-';
   $('poO').textContent = b.pickSide && b.pickSide.available ? n0(b.pickSide.open) : '-';
-  $('pickOpsSub').textContent = live ? live.label : '';
   let hours = (pick && pick.series && pick.series.by === 'hour') ? pick.series.x.slice() : [];
   if(!hours.length && live){ for(let h = Math.floor(live.start); h < Math.ceil(live.end); h++) hours.push(h % 24); }
   if(!hours.length) hours = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
   const crew = (pick && pick.series && pick.series.crew) || [];
-  const vals = hours.map((h, i) => { const c = pick && pick.series && pick.series.by === 'hour' ? crew[i] : null; return c ? (c.picks || c.lines || 0) : 0; });
+  /* lines, the same unit the pack side counts, so the two halves of the chart can be compared */
+  const vals = hours.map((h, i) => { const c = pick && pick.series && pick.series.by === 'hour' ? crew[i] : null; return c ? (c.lines || c.picks || 0) : 0; });
   const nowH = live ? live.nowH : new Date().getHours() + new Date().getMinutes() / 60;
-  hourChart($('pickChart'), hours, vals, nowH, 'var(--ok)');
-  return { hours, nowH };
+  $('pickOpsSub').textContent = (live ? live.label : 'today') + ' · lines an hour';
+  return { hours, nowH, pick: vals };
 }
 
 function packCard(pack, hrs){
@@ -366,7 +407,11 @@ function packCard(pack, hrs){
   $('paP').textContent = pack ? n0(packers) : '-';
   $('paR').textContent = hoursActive ? (lines / Math.max(0.25, hoursActive)).toFixed(1) : '-';
   $('paL').textContent = pack ? n0(lines) : '-';
-  hourChart($('packChart'), hrs.hours, hrs.hours.map(h => hr[h] || 0), hrs.nowH, 'var(--blue)');
+  const av = hrs.hours.map(h => hr[h] || 0);
+  kuChart($('kuChart'), hrs.hours, hrs.pick, av, hrs.nowH);
+  /* the last full hour, both sides, so "are we keeping up" has a number */
+  const full = hrs.hours.filter(h => hrs.nowH == null || h < Math.floor(hrs.nowH)), lh = full.length ? full[full.length - 1] : null, li = hrs.hours.indexOf(lh);
+  $('kuNote').textContent = lh != null && li >= 0 ? 'last full hour ' + hhmm(lh) + ': ' + n0(hrs.pick[li]) + ' picked · ' + n0(av[li]) + ' packed' : '';
 }
 
 function monthsCard(m){
@@ -378,16 +423,16 @@ function monthsCard(m){
   }).join('');
   const cur = ms[ms.length - 1];
   $('monthNow').innerHTML = '<div class="k">' + esc(cur.label || cur.key).toUpperCase() + ' SO FAR</div>' +
-    '<div class="big" style="font-size:46px;margin-top:6px">' + n0(cur.picks) + ' <small>picks</small></div>' +
+    '<div class="big" style="font-size:40px;margin-top:4px">' + n0(cur.picks) + ' <small>picks</small></div>' +
     '<div class="sub">' + (cur.days ? n0(cur.picks / cur.days) + ' a day over ' + cur.days + ' days' : '') + '</div>';
 }
 
 async function loadAll(){
-  const [b, st, pick, pack] = await Promise.all([get('/api/board'), get('/api/status'), get('/api/pickers?shift=live'), get('/api/packers?days=2')]);
+  const [b, st, pick, pack, rep] = await Promise.all([get('/api/board'), get('/api/status'), get('/api/pickers?shift=live'), get('/api/packers?days=2&lite=1'), get('/api/replen')]);
   feed(b, st);
   if(!b) return;
   BOARD = b;
-  shipCard(b); progCard(b); replCard(b); lanesCard(b); nextCard(b);
+  shipCard(b); progCard(b); replCard(b, rep); lanesCard(b); nextCard(b);
   const hrs = pickCards(b, pick);
   packCard(pack, hrs);
 }
@@ -396,6 +441,92 @@ loadAll(); loadMonths();
 setInterval(loadAll, 60000); setInterval(loadMonths, 600000);
 let timer = null;
 try{ const es = new EventSource('/api/events'); es.addEventListener('data', () => { if(timer) clearTimeout(timer); timer = setTimeout(loadAll, 1500); }); }catch(e){}
+})();
+</script>
+<div id="quadGate" hidden>
+  <form method="POST" action="/quad/unlock">
+    <h2>Host view</h2>
+    <p id="quadMsg">Enter the code.</p>
+    <input type="password" name="code" inputmode="numeric" autocomplete="off" aria-label="Code">
+    <input type="hidden" name="next" value="/">
+    <p class="note">Shows this copy the way the host PC shows itself - the wall panel, the pull, the
+      backfill, the standards. It stays a viewer: nothing here can be changed.</p>
+    <div class="qg-btns">
+      <button type="button" id="quadCancel">Cancel</button>
+      <button type="submit" class="go">Show it</button>
+    </div>
+  </form>
+</div>
+<style>
+  /* The wall panel is not listed anywhere on the copy. Five taps on the logo
+     and a code open it - enough to keep a floor screen out of casual reach,
+     which is all it is for. */
+  #quadGate{ position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.72);
+             display:flex; align-items:center; justify-content:center; }
+  #quadGate[hidden]{ display:none; }
+  #quadGate form{ background:#111; border:1px solid #333; border-radius:12px; padding:22px 24px;
+                  width:min(90vw,320px); text-align:center; color:#fff; }
+  #quadGate h2{ margin:0 0 4px; font-size:18px; letter-spacing:.06em; text-transform:uppercase; }
+  #quadGate p{ margin:0 0 16px; color:#c3c2b7; font-size:13px; }
+  #quadGate p.bad{ color:#ff6b6b; font-weight:700; }
+  #quadGate p.note{ font-size:12px; line-height:1.45; margin:14px 0 0; color:#8c8a84; }
+  #quadGate input{ font:inherit; font-size:24px; letter-spacing:.4em; text-align:center; width:100%;
+                   box-sizing:border-box; padding:12px; border-radius:8px; border:1px solid #3a3a3a;
+                   background:#1b1b1b; color:#fff; }
+  .qg-btns{ display:flex; gap:8px; margin-top:14px; }
+  .qg-btns button{ font:inherit; font-weight:700; flex:1; padding:11px; border-radius:8px;
+                   border:1px solid #3a3a3a; background:#1b1b1b; color:#fff; cursor:pointer; }
+  .qg-btns button.go{ background:#FFC000; border-color:#FFC000; color:#000; }
+  header img{ -webkit-tap-highlight-color:transparent; cursor:pointer; }
+</style>
+<script>
+/* Five taps on the Hubbell logo, then the code, turns on host view: the copy
+   stops hiding the parts meant for the PC next to SAP. The logo is a link
+   home, so the taps have to be counted without following it - and a stray
+   double click on the way home must not start counting, which is what the
+   three second window is for. */
+(function(){
+  const gate = document.getElementById('quadGate');
+  const logo = document.querySelector('header img');
+  if(!gate || !logo) return;
+  const msg = document.getElementById('quadMsg');
+  const box = gate.querySelector('input[name=code]');
+  const back = gate.querySelector('input[name=next]');
+  if(back) back.value = location.pathname + location.search;
+  let taps = 0, timer = null;
+
+  function open(wrong){
+    gate.hidden = false;
+    msg.textContent = wrong ? 'That code was not right.' : 'Enter the code.';
+    msg.className = wrong ? 'bad' : '';
+    box.value = '';
+    setTimeout(() => { try{ box.focus(); }catch(e){} }, 30);
+  }
+  function close(){ gate.hidden = true; taps = 0; }
+
+  logo.addEventListener('click', e => {
+    taps++;
+    if(timer) clearTimeout(timer);
+    /* the first four taps swallow the trip home; the fifth opens the box */
+    if(taps < 5){
+      e.preventDefault();
+      timer = setTimeout(() => { taps = 0; }, 3000);
+      return;
+    }
+    e.preventDefault();
+    taps = 0;
+    open(false);
+  });
+
+  document.getElementById('quadCancel').onclick = close;
+  gate.addEventListener('click', e => { if(e.target === gate) close(); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && !gate.hidden) close(); });
+
+  // the server sends us back here when the code was wrong
+  if(new URLSearchParams(location.search).get('quad') === 'bad'){
+    history.replaceState(null, '', location.pathname);
+    open(true);
+  }
 })();
 </script>
 </body>

@@ -33,6 +33,7 @@
     review: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2.2"/></svg>',
     help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1 .9-1 1.7v.4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>',
     admin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg>',
+    tour: '<svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M12 5h6.5l2 2.5-2 2.5H12z"/><path d="M12 12H6l-2 2.5L6 17h6z"/></svg>',
     full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>',
     unfull: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/></svg>'
   };
@@ -42,11 +43,14 @@
       ['/tv', 'Floor TV', 'tv', 'every lane, what to clear next, what is stuck'],
       ['/ops', 'Ops view', 'ops', 'pace against goal, cleared per hour, stuck orders'],
       ['/board', 'Classic board', 'board', 'the old board, kept as it was'],
+      ['/summary', 'Summary', 'summary', 'three numbers, pick against pack, and a live view of each side'],
       ['/quad', 'Wall panel', 'quad', 'four views on one screen', 'host'] ] },
     { label: 'Review data', key: 'review', items: [
       ['/pickers', 'Picker performance', 'pickers', 'this shift, today, or a range, against standard'],
       ['/packers', 'Packer performance', 'packers', 'lines per packer, lines an hour, work arriving at each bench'],
-      ['/people', 'People', 'people', 'everyone over a week, a month, a year'],
+      ['/replen', 'Replen report', 'replen', 'who is replenishing, how fast, against the standard'],
+      ['/people', 'People: pickers', 'people', 'every picker over a week, a month, a year'],
+      ['/packers/people', 'People: packers', 'packpeople', 'every packer over a week, a month, a year'],
       ['/months', 'Months', 'months', 'the year a month at a time'],
       ['/data', 'Get the data', 'data', 'exports, reports and live links, as files'] ] },
     { href: '/help', label: 'Help', key: 'help' },
@@ -69,6 +73,8 @@
       }
       return '<a href="' + n.href + '" class="ib' + (page === n.key ? ' on' : '') + '" title="' + n.label + '">' + I[n.key] + '<span>' + n.label + '</span></a>';
     }).join('') +
+    /* the guided tour of this page (tour.js), again whenever it is wanted */
+    '<button class="ib" id="tourBtn" title="Show me around this page" aria-label="Show me around this page">' + I.tour + '<span>Tour</span></button>' +
     /* full screen, the same on every page; a TV asks for it by itself (kiosk.js) */
     '<button class="ib" id="fsBtn" title="Full screen" aria-label="Full screen">' + I.full + '<span>Full screen</span></button>';
     bar.innerHTML =
@@ -121,6 +127,12 @@
     document.addEventListener('keydown', e => { if(e.key === 'Escape') bar.querySelectorAll('.dd.open').forEach(o => o.classList.remove('open')); });
   }
   document.querySelectorAll('.bar[data-page]').forEach(renderBar);
+  /* the tour, loaded after the bar exists and never in the way of the page:
+     a page works the same if this file is missing */
+  if(document.querySelector('.bar[data-page]')){
+    const t = document.createElement('script'); t.src = '/web/tour.js'; t.async = true;
+    document.body.appendChild(t);
+  }
   /* The cloud copy cannot pull, save or configure anything, so everything
      that only makes sense next to SAP is hidden there: mark it
      data-host-only. The answer is remembered for the session so pages do

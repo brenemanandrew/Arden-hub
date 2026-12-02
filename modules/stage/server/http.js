@@ -237,7 +237,12 @@ class Api {
     if(m === 'OPTIONS'){ res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE', 'Access-Control-Allow-Headers': 'Content-Type' }); res.end(); return; }
 
     // ---- pages ----
-    if(p === '/' || p === '/index.html') return this.file(res, path.join(WEB, 'index.html'));
+    /* The front page is the one-screen overview (2 Dec 2026). The page it
+       replaced - three numbers, pick against pack, and a live view of each
+       side - is kept at /summary, in the Views menu. */
+    if(p === '/' || p === '/index.html' || p === '/overview') return this.file(res, path.join(WEB, 'overview.html'));
+    if(p === '/summary' || p === '/summary.html') return this.file(res, path.join(WEB, 'index.html'));
+    if(p === '/replen' || p === '/replen.html') return this.file(res, path.join(WEB, 'replen.html'));
     /* the classic board draws itself in viewport units, so it is served inside
        fit.html, a fixed 1920x1080 frame scaled to the screen. ?frame=1 is that
        frame asking for the board itself; ?fit=0 opts out of the frame. */
@@ -411,9 +416,9 @@ class Api {
         return this.json(res, { error: 'not available here' }, 404);
       return this.file(res, path.join(WEB, 'quad.html'));
     }    /* replen report: who is replenishing, how fast, into which racks */
-    /* TEST pages, hidden: nothing in the menus links here */
-    if(p === '/test' || p === '/test/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end('<!DOCTYPE html><meta charset="utf-8"><title>Test pages</title><body style="font:16px Segoe UI,system-ui,sans-serif;padding:24px"><h2>Test pages</h2><p><a href="/test/overview">Overview (test)</a></p><p><a href="/test/replen">Replen report (test)</a></p></body>'); }
-    if(p === '/test/replen') return this.file(res, path.join(WEB, 'replen.html'));
+    /* the addresses these two had while they were being tried out */
+    if(p === '/test' || p === '/test/' || p === '/test/overview') return this.redirect(res, '/');
+    if(p === '/test/replen') return this.redirect(res, '/replen' + cleanQuery(u.query, []));
     if(p === '/api/replen'){
       const rows = this.app.ingest.fullRows('wh');
       const st = this.app.settings.get() || {};
@@ -421,12 +426,10 @@ class Api {
       if(!rows || !rows.length) return this.json(res, Object.assign(out, { available: false, reason: 'the warehouse task export has not loaded' }));
       try{
         const r = require('./replen').build(rows, { todayKey: model.dayKey(new Date(board.refNow(st))),
-          areaMap: (st.wtAreaMap || '').trim() || board.DEFAULT_WT_AREAS });
+          areaMap: (st.wtAreaMap || '').trim() || board.DEFAULT_WT_AREAS, targets: st.replen || null });
         return this.json(res, Object.assign(out, { available: true }, r));
       }catch(e){ return this.json(res, Object.assign(out, { available: false, reason: e.message })); }
     }
-    /* TEST: the one-screen overview with every section, each card opening its page */
-    if(p === '/test/overview') return this.file(res, path.join(WEB, 'overview.html'));
     if(p === '/ops' || p === '/ops.html') return this.file(res, path.join(WEB, 'ops.html'));
     if(p === '/api/board') return this.json(res, board.build(this.app));
     /* The pack board moved out: it is its own app at ardenpack.fly.dev,
@@ -440,6 +443,26 @@ class Api {
     /* the packer page: lines per packer and what flows into each bench,
        off the task export and the shift blocks kept from earlier ones */
     if(p === '/packers' || p === '/packers.html') return this.file(res, path.join(WEB, 'packers.html'));
+    /* packers over a week, a month, a year: the people page's own report,
+       off the slim per-person rollup rather than the shift blocks */
+    if(p === '/packers/people' || p === '/packpeople' || p === '/packpeople.html') return this.file(res, path.join(WEB, 'packpeople.html'));
+    if(p === '/api/packers/people'){
+      if(!this.app.packhist) return this.json(res, { error: 'not available' }, 404);
+      const days = Math.max(1, Math.min(400, parseInt(u.query.days, 10) || 7));
+      const sh = String(u.query.shift || '');
+      const rep = this.app.packhist.peopleReport(days, (sh && sh !== 'all') ? sh : null);
+      rep.cloud = !!this.app.cloudMode;
+      try{ const b = this.app.backfill && this.app.backfill.status(); rep.backfill = b ? { running: !!b.running, step: b.step, steps: b.steps, note: b.note || '' } : null; }catch(e){ rep.backfill = null; }
+      return this.json(res, rep);
+    }
+    if(p === '/api/packers/person'){
+      if(!this.app.packhist) return this.json(res, { error: 'not available' }, 404);
+      const who = String(u.query.who || '').trim();
+      if(!who) return this.json(res, { error: 'who is required' }, 400);
+      const days = Math.max(1, Math.min(400, parseInt(u.query.days, 10) || 30));
+      const sh = String(u.query.shift || '');
+      return this.json(res, this.app.packhist.person(who, days, (sh && sh !== 'all') ? sh : null));
+    }
     if(p === '/api/packers'){
       if(!this.app.packhist) return this.json(res, { error: 'not available' }, 404);
       const days = Math.max(1, Math.min(120, parseInt(u.query.days, 10) || 14));
@@ -447,6 +470,9 @@ class Api {
       rep.feed = { wh: this.app.ingest.diag().wh };
       rep.wtBackDays = (this.app.cfg.get().pull || {}).wtBackDays;
       rep.cloud = !!this.app.cloudMode;
+      /* lite=1: the shift numbers without the line-by-line drill-down,
+         which is most of a megabyte nobody on the home page reads */
+      if(u.query.lite === '1'){ const lite = Object.assign({}, rep, { packLines: [] }); return this.json(res, lite); }
       return this.json(res, rep);
     }
     /* one person over everything on file: months, the year with its holes
@@ -578,6 +604,25 @@ class Api {
       const a = this.app;
       const etag = 'W/"' + a.ingest.version + '-' + a.dwell.version + '"';
       if(req.headers['if-none-match'] === etag){ res.writeHead(304, { ETag: etag }); res.end(); return; }
+      /* This is the biggest thing the service sends - every row of every
+         export, tens of megabytes - and every classic board on the floor
+         asks for it the moment the data changes. Building and compressing
+         it once per viewer froze the copy for the better part of a minute
+         at every update once a dozen screens were open: nothing else is
+         answered while that runs. So it is built once per version and the
+         same bytes go to everyone; the compression runs off the main
+         thread, and whoever asks while it is running waits for that one
+         run instead of starting another. */
+      {
+        let c = this._dataCache;
+        if(c && c.etag === etag){
+          const gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+          if(gz && !c.gz && c.gzP) await c.gzP;
+          const h = { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store', ETag: etag };
+          if(gz && c.gz){ h['Content-Encoding'] = 'gzip'; res.writeHead(200, h); return res.end(c.gz); }
+          res.writeHead(200, h); return res.end(c.raw);
+        }
+      }
       const body = a.ingest.payload();
       body.dwell = a.dwell.payload();
       body.status = this.statusPayload();
@@ -588,8 +633,15 @@ class Api {
       const todayK = /^\d{4}-\d{2}-\d{2}$/.test(sv.asOfDate || '') ? sv.asOfDate : model.dayKey(new Date());
       body.areaUsual = a.pickers ? a.pickers.areaUsual(14, todayK) : null;
       body.linesSeen = a.lines ? a.lines.payload() : null;
-      res.setHeader('ETag', etag);
-      return this.json(res, body);
+      {
+        const c = this._dataCache = { etag, raw: Buffer.from(JSON.stringify(body)), gz: null, gzP: null };
+        c.gzP = new Promise(done => zlib.gzip(c.raw, { level: 4 }, (e, b) => { if(!e) c.gz = b; done(); }));
+        const gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+        if(gz) await c.gzP;
+        const h = { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store', ETag: etag };
+        if(gz && c.gz){ h['Content-Encoding'] = 'gzip'; res.writeHead(200, h); return res.end(c.gz); }
+        res.writeHead(200, h); return res.end(c.raw);
+      }
     }
     if(p === '/api/lanes') return this.json(res, this.lanesSummary());
     if(p === '/api/log') return this.json(res, { lines: this.app.puller.tail(parseInt(u.query.n, 10) || 200) });

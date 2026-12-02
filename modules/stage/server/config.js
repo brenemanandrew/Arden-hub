@@ -26,9 +26,12 @@ const DEFAULTS = {
     enabled: true,          // drive SAP from this PC. false = only read the folder
     driver: 'vbs',          // 'vbs' (cscript, what reaches SAP GUI on the floor PCs) or 'ps1'
     intervalSec: 30,        // pause between cycles
-    cycleTimeoutSec: 300,   // kill a cycle that hangs longer than this
+    cycleTimeoutSec: 1500,  // kill a cycle that hangs longer than this (a five-day task export is about eleven minutes)
     lookbackDays: 3,        // order pull FROM date = today minus this
-    wtBackDays: 3,
+    /* Five since 19 Nov 2026. At three the row cap had quietly narrowed the
+       window to one creation day, and a picker working orders released
+       earlier in the week showed 12 picks against the fifty she had done. */
+    wtBackDays: 5,
     /* How many rows the scheduled task export will attempt. Past this the
        driver does not export at all - it reports the size and the window
        narrows a day, because an export that gets killed half way is worse
@@ -44,7 +47,10 @@ const DEFAULTS = {
 
        Raise this when the floor grows, and raise cycleTimeoutSec with it:
        more rows need more time, or the cycle is killed and nothing lands. */
-    wtMaxRows: 25000,
+    /* 120,000 since 19 Nov 2026: this floor writes fifteen to twenty
+       thousand task rows a creation day, so six days of them is about a
+       hundred thousand. */
+    wtMaxRows: 120000,
     /* The delivery value off ECC, which EWM does not carry. Its own clock,
        and on by default since 28 Oct 2026: it needs an ECC session signed
        in on this PC beside the EWM one, and when that is not there the

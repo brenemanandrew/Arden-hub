@@ -172,7 +172,14 @@ class Backfill {
     const done = (this.mem.slices && !redo) ? this.mem.slices : {};
     /* a window that came back with nothing last time is worth another go -
        SAP may have been busy - but one that worked is not driven twice */
-    const todo = slices.filter(s => !done[s.id] || done[s.id].failed);
+    /* Two things a caller that runs by itself at night can ask for. `skip`
+       drops windows it already knows it has; `until` is a clock time after
+       which no new window is started, so a run that cannot finish before
+       the first shift stops between windows and gives the live pull back,
+       instead of holding the board for however long SAP takes. */
+    const skip = (opts && typeof opts.skip === 'function') ? opts.skip : null;
+    this.until = (opts && +opts.until > 0) ? +opts.until : 0;
+    const todo = slices.filter(s => (!done[s.id] || done[s.id].failed) && !(skip && skip(s)));
     this.st = { running: true, startedAt: Date.now(), doneAt: null, phase: 'starting', step: 0,
                 steps: todo.length, days, chunk, rows: 0, tasks: 0, written: [], missed: [], skipped: 0, error: '', note: '',
                 base: this.mem.base || null, resumed: slices.length - todo.length };
@@ -261,6 +268,11 @@ class Backfill {
     const queue = todo.slice().reverse();
     try{
       while(queue.length){
+        if(this.until && Date.now() > this.until){
+          this.st.paused = queue.length;
+          this.log('paused with ' + queue.length + ' window(s) still to read: the time it was given is up');
+          break;
+        }
         const s = queue.shift();
         this.st.step++;
         this.st.phase = 'export ' + this.st.step + ' of ' + this.st.steps + ': ' + s.from + ' to ' + s.to;
@@ -428,7 +440,7 @@ class Backfill {
       if(app.pickers.holdSave) app.pickers.holdSave(false);
     }
 
-    if(!this.st.rows && !this.st.resumed) throw new Error('no tasks came back at all; check the Pull log for what SAP said');
+    if(!this.st.rows && !this.st.resumed && !this.st.paused) throw new Error('no tasks came back at all; check the Pull log for what SAP said');
 
     /* The daily record behind the recommended standards. Rebuilding it is a
        thirty-day report per day per shift, so a year of it is slow enough to
@@ -459,7 +471,8 @@ class Backfill {
       (this.st.resumed ? '. ' + this.st.resumed + ' slice(s) were already collected by an earlier run.' : '') +
       (wrote.some(d => d.partial) ? ' The oldest day is short by nature: SAP selects by creation date, so picks confirmed then from older tasks are in no export.' : '') +
       (recDays.length && recDays.length < Object.keys(touched).length
-        ? ' The standards record was rebuilt for the most recent ' + recDays.length + ' days, which is all it reads.' : '');
+        ? ' The standards record was rebuilt for the most recent ' + recDays.length + ' days, which is all it reads.' : '') +
+      (this.st.paused ? ' Paused with ' + this.st.paused + ' window(s) still to read; it carries on the next time no shift is running.' : '');
     this.st.phase = 'done';
   }
 }

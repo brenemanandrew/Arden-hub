@@ -33,6 +33,33 @@
   .tag{ font-size:11px; font-weight:800; padding:2px 6px; border-radius:4px; background:var(--plane); color:var(--ink-2); }
   .tag.put{ background:#1baf7a; color:#000; }
   @media (max-width: 1000px){ .tiles{ grid-template-columns:repeat(3, minmax(0,1fr)); } .grid2{ grid-template-columns:1fr; } }
+  .std{ display:grid; grid-template-columns:auto 1fr auto; gap:6px 12px; align-items:center; font-size:14px; }
+  .std .nm{ font-weight:800; } .std .nm small{ display:block; font-weight:600; color:var(--muted); font-size:12px; }
+  .std .tr{ height:14px; border-radius:7px; background:var(--plane); overflow:hidden; position:relative; }
+  .std .tr i{ display:block; height:100%; border-radius:7px; }
+  .std b{ font-size:20px; font-variant-numeric:tabular-nums; text-align:right; }
+  .std .all{ grid-column:1 / -1; border-top:1px solid var(--hair); padding-top:8px; margin-top:2px; color:var(--ink-2); font-size:13px; }
+
+  /* A quarter of the wall panel (/replen?panel=1): 958 x 510 real pixels
+     seen from across a floor. No bar, no scrolling, nothing to tap: four
+     numbers, the crew ranked against the standard, and the racks. The
+     moves list, the hour chart and the method stay on the full page. */
+  body.panel{ overflow:hidden; }
+  body.panel .bar, body.panel #recentCard, body.panel #hoursCard, body.panel #methodCard{ display:none; }
+  body.panel .wrap{ max-width:none; margin:0; padding:10px 12px 10px; height:100vh; box-sizing:border-box; display:flex; flex-direction:column; }
+  body.panel .tiles{ grid-template-columns:repeat(4, minmax(0,1fr)); margin:0 0 10px; gap:10px; flex:0 0 auto; }
+  body.panel .tile{ padding:8px 14px 8px; }
+  body.panel .tile .lab{ font-size:13px; } body.panel .tile .val{ font-size:44px; line-height:1.05; } body.panel .tile .sub{ font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  body.panel .grid2{ grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:10px; flex:1 1 auto; min-height:0; align-items:stretch; }
+  body.panel .grid2 > div{ display:flex; flex-direction:column; min-height:0; gap:10px; }
+  body.panel .card{ margin:0; padding:10px 14px; overflow:hidden; }
+  body.panel #peopleCard{ flex:1 1 auto; }
+  body.panel .card h2{ font-size:13px; margin-bottom:4px; }
+  body.panel table.r{ font-size:19px; } body.panel table.r th{ font-size:12px; padding:4px 6px; cursor:default; }
+  body.panel table.r td{ padding:6px 6px; white-space:nowrap; }
+  body.panel table.r tr.pick td{ cursor:default; }
+  body.panel .std{ font-size:17px; } body.panel .std b{ font-size:26px; } body.panel .std .nm small{ font-size:13px; }
+  body.panel .mix{ min-width:60px; height:12px; }
 </style>
 </head>
 <body>
@@ -42,13 +69,14 @@
   <section class="tiles" id="tiles"></section>
   <div class="grid2">
     <div>
-      <div class="card"><h2>Replenners <span id="pplSub">today, tap a name for their moves</span></h2><div id="people"></div></div>
-      <div class="card"><h2>Moves <span id="recSub">latest first</span></h2><div id="recent"></div></div>
+      <div class="card" id="peopleCard"><h2>Replenners <span id="pplSub">today, tap a name for their moves</span></h2><div id="people"></div></div>
+      <div class="card" id="recentCard"><h2>Moves <span id="recSub">latest first</span></h2><div id="recent"></div></div>
     </div>
     <div>
+      <div class="card" id="stdCard"><h2>Against standard <span id="stdSub"></span></h2><div id="std"></div></div>
       <div class="card"><h2>By rack <span>flow, static, P007...</span></h2><div id="areas"></div></div>
-      <div class="card hrs"><h2>By hour <span>replens confirmed</span></h2><div id="hours"></div></div>
-      <div class="card"><h2>How this is counted</h2><div class="note" id="method"></div></div>
+      <div class="card hrs" id="hoursCard"><h2>By hour <span>replens confirmed</span></h2><div id="hours"></div></div>
+      <div class="card" id="methodCard"><h2>How this is counted</h2><div class="note" id="method"></div></div>
     </div>
   </div>
 </main>
@@ -63,11 +91,24 @@ const COL = ['#2a78d6', '#1baf7a', '#eb6834', '#4a3aa7', '#d4a017', '#898781', '
 const colorOf = {}; let ci = 0;
 const color = a => colorOf[a] || (colorOf[a] = COL[ci++ % COL.length]);
 let R = null, SEL = null, SORT = 'replens';
+/* the wall panel's quarter: fewer things, bigger, nothing to tap */
+const PANEL = /[?&]panel=/.test(location.search);
+if(PANEL) document.body.classList.add('panel');
+const pctCol = p => p == null ? 'inherit' : p >= 100 ? 'var(--good)' : p >= 85 ? 'var(--warn)' : 'var(--crit)';
 
 function tiles(){
   const s = R.summary;
   let k = 0;
   const t = (lab, val, sub) => '<div class="tile" data-mod="rp-tile-' + (++k) + '"><div class="lab">' + lab + '</div><div class="val">' + val + '</div><div class="sub">' + (sub || '&nbsp;') + '</div></div>';
+  const sd = R.standard;
+  if(PANEL){
+    $('tiles').innerHTML =
+      t('Replens done', n1(s.replens), 'today') +
+      t('Open', n1(s.open), 'not started') +
+      t('Of standard', sd && sd.pct != null ? '<span style="color:' + pctCol(sd.pct) + '">' + sd.pct + '%</span>' : '&ndash;', sd ? sd.crew + ' on replen' : 'no rate yet') +
+      t('Replens / hr', n1(s.replensPerHour), 'a person, active time');
+    return;
+  }
   $('tiles').innerHTML =
     t('Replens done', n1(s.replens), R.haveDest ? 'put into a rack today' : 'confirmed steps / 2') +
     t('Open', n1(s.open), 'REPL tasks not confirmed') +
@@ -80,18 +121,41 @@ function tiles(){
 function people(){
   const list = R.people.slice().sort((a, b) => SORT === 'name' ? a.name.localeCompare(b.name) : SORT === 'min' ? ((a.minPerReplen || 1e9) - (b.minPerReplen || 1e9)) : ((b[SORT] || 0) - (a[SORT] || 0)));
   if(!list.length){ $('people').innerHTML = '<div class="note">Nobody has confirmed a replen today yet.</div>'; return; }
+  if(PANEL){
+    const top = R.people.slice().sort((a, b) => (b.replens || 0) - (a.replens || 0)).slice(0, 7);
+    $('pplSub').textContent = 'today' + (R.people.length > top.length ? ', top ' + top.length + ' of ' + R.people.length : '');
+    $('people').innerHTML = '<table class="r"><thead><tr><th>Name</th><th class="n">Replens</th><th class="n">Per hr</th>' + (R.standard ? '<th class="n">Of std</th>' : '') + '<th>Racks</th></tr></thead><tbody>' +
+      top.map(p => { const tot = p.areas.reduce((t, a) => t + a.n, 0) || 1;
+        return '<tr><td><b>' + esc(p.name) + '</b></td><td class="n"><b>' + n1(p.replens) + '</b></td><td class="n">' + n1(p.replensPerHour) + '</td>' +
+          (R.standard ? '<td class="n"><b style="color:' + pctCol(p.pct) + '">' + (p.pct == null ? '-' : p.pct + '%') + '</b></td>' : '') +
+          '<td><div class="mix">' + p.areas.map(a => '<i style="width:' + (a.n / tot * 100).toFixed(0) + '%;background:' + color(a.area) + '"></i>').join('') + '</div></td></tr>'; }).join('') + '</tbody></table>';
+    return;
+  }
   const th = (k, lab, n, tip) => '<th data-k="' + k + '"' + (n ? ' class="n"' : '') + (tip ? ' title="' + tip + '"' : '') + '>' + lab + (SORT === k ? ' &#9662;' : '') + '</th>';
   $('people').innerHTML = '<table class="r"><thead><tr>' + th('name', 'Name') + th('replens', 'Replens', 1, 'each step is half a replen to whoever confirmed it') +
     (R.haveDest ? th('pulls', 'Pull', 1, 'pull down steps') + th('puts', 'Put', 1, 'puts into a rack') : th('steps', 'Steps', 1)) +
-    th('activeH', 'Active h', 1) + th('replensPerHour', 'Per hr', 1) + th('min', 'Min / replen', 1) + '<th>Racks</th><th class="n">First - last</th></tr></thead><tbody>' +
+    th('activeH', 'Active h', 1) + th('replensPerHour', 'Per hr', 1) + (R.standard ? th('pct', '% of std', 1, 'the work their replens were worth at the standard (12 an hour into flow and static, 8 into P007) over their active hours') : '') + th('min', 'Min / replen', 1) + '<th>Racks</th><th class="n">First - last</th></tr></thead><tbody>' +
     list.map(p => {
       const tot = p.areas.reduce((t, a) => t + a.n, 0) || 1;
       return '<tr class="pick' + (SEL === p.name ? ' sel' : '') + '" data-p="' + esc(p.name) + '"><td><b>' + esc(p.name) + '</b></td><td class="n"><b>' + n1(p.replens) + '</b></td>' +
         (R.haveDest ? '<td class="n">' + p.pulls + '</td><td class="n">' + p.puts + '</td>' : '<td class="n">' + p.steps + '</td>') +
-        '<td class="n">' + n1(p.activeH) + '</td><td class="n">' + n1(p.replensPerHour) + '</td><td class="n">' + n1(p.minPerReplen) + '</td>' +
+        '<td class="n">' + n1(p.activeH) + '</td><td class="n">' + n1(p.replensPerHour) + '</td>' + (R.standard ? '<td class="n"><b style="color:' + (p.pct == null ? 'inherit' : p.pct >= 100 ? 'var(--good)' : p.pct >= 85 ? 'var(--warn)' : 'var(--crit)') + '">' + (p.pct == null ? '-' : p.pct + '%') + '</b></td>' : '') + '<td class="n">' + n1(p.minPerReplen) + '</td>' +
         '<td><div class="mix" title="' + esc(p.areas.map(a => a.area + ' ' + a.n).join(', ')) + '">' + p.areas.map(a => '<i style="width:' + (a.n / tot * 100).toFixed(0) + '%;background:' + color(a.area) + '"></i>').join('') + '</div></td>' +
         '<td class="n">' + hhmm(p.first) + ' - ' + hhmm(p.last) + '</td></tr>';
     }).join('') + '</tbody></table>';
+}
+
+/* the crew against the floor's rates, a line a rack type and the two together */
+function standard(){
+  const sd = R.standard;
+  if(!sd){ $('stdCard').style.display = 'none'; return; }
+  $('stdCard').style.display = '';
+  $('stdSub').textContent = sd.crew + ' on replen';
+  const line = (g, colour) => '<div class="nm">' + esc(g.label) + '<small>' + (g.rate == null ? 'no rate yet' : g.rate + ' of ' + g.target + ' an hour') + '</small></div>' +
+    '<div class="tr"><i style="width:' + Math.max(0, Math.min(100, g.pct || 0)) + '%;background:' + colour + '"></i></div>' +
+    '<b style="color:' + pctCol(g.pct) + '">' + (g.pct == null ? '-' : g.pct + '%') + '</b>';
+  $('std').innerHTML = '<div class="std">' + line(sd.groups.fp, '#4b8fe0') + line(sd.groups.pl, '#b07be6') +
+    '<div class="all">Together <b style="font-size:inherit;color:' + pctCol(sd.pct) + '">' + (sd.pct == null ? '-' : sd.pct + '%') + '</b> of standard: ' + sd.workHours + ' hours of work in ' + sd.activeHours + ' active hours.</div></div>';
 }
 
 function areas(){
@@ -126,6 +190,7 @@ function recent(){
 }
 
 $('people').addEventListener('click', e => {
+  if(PANEL) return;
   const th = e.target.closest('th[data-k]'); if(th){ SORT = th.dataset.k; people(); return; }
   const tr = e.target.closest('tr[data-p]'); if(!tr) return;
   SEL = SEL === tr.dataset.p ? null : tr.dataset.p; people(); recent();
@@ -136,7 +201,7 @@ async function load(){
   if(!R.available){ $('msg').innerHTML = '<div class="warn"><b>Not available yet.</b> ' + esc(R.reason || '') + '</div>'; return; }
   $('msg').innerHTML = R.haveDest ? '' : '<div class="warn" style="margin-top:12px"><b>Racks are approximate.</b> The task export has no Destination Storage Type column, so racks come from where the stock came from and replens are steps / 2. Add Destination Storage Type to the Warehouse Task layout in /SCWM/MON to split flow, static and P007 properly.</div>';
   $('method').textContent = R.method + ' Active time is the picker report\'s method: each confirmation owns the clock until the next one, up to 30 minutes, so breaks are not counted. Today only (' + R.day + ').';
-  tiles(); people(); areas(); hours(); recent();
+  tiles(); people(); standard(); areas(); hours(); recent();
 }
 load();
 setInterval(load, 60000);

@@ -52,6 +52,13 @@ const DEFAULTS = {
   schedule: schedule.DEFAULT_SCHEDULE
 };
 const HISTORY_KEEP = 400;       // shift blocks kept on disk
+/* The people page wants a year, and a year of whole shift blocks (every
+   bench, every hour, every activity window) is tens of megabytes rewritten
+   on every pull. So beside the blocks there is a slim rollup: one line a
+   packer a shift, kept for this many days, which is all a week, a month or
+   a year of "who packed how much, how fast" needs. */
+const PEOPLE_DAYS = 400;
+const PEOPLE_PUSH_DAYS = 45;    // what goes up to the cloud copy on an ordinary push
 
 /* ---------- dates: the export's own clock, kept as UTC so no PC time zone touches it ---------- */
 const EPOCH = Date.UTC(1899, 11, 30);
@@ -458,6 +465,20 @@ function build(rowSets, options) {
 
 /* the drill-down rows the page keeps: compact, one array per pack line */
 const LINE_COLS = ['day', 'shift', 'at', 'who', 'bench', 'carton', 'cartonType', 'shipped', 'product', 'desc', 'qty', 'lb', 'delivLines', 'traced'];
+/* one shift block cut down to what the people page reads: per packer
+   [lines, active hours, cartons, pieces, scans, lb, first, last, main bench] */
+function slimShift(S) {
+  const p = {};
+  for (const w in (S.packers || {})) {
+    const P = S.packers[w];
+    let mb = '', n = -1;
+    for (const b in (P.benches || {})) { const v = P.benches[b]; const c = typeof v === 'number' ? v : ((v && v.lines) || 0); if (c > n) { n = c; mb = b; } }
+    p[w] = [P.lines || 0, round3(P.hours || 0), P.cartons || 0, P.pieces || 0, P.scans || 0, Math.round(P.lb || 0), P.first || 0, P.last || 0, mb];
+  }
+  return { day: S.day, name: S.name, dayHours: S.dayHours || DEFAULTS.shiftHours, lines: S.lines || 0, p };
+}
+const slimLines = B => { let n = 0; for (const w in (B.p || {})) n += B.p[w][0] || 0; return n; };
+
 function compactLines(m) {
   return m.packLines.map(p => [p.day, p.shift, p.at, p.who, p.bench, p.carton, p.cartonType, p.shipped ? 1 : 0, p.product, p.desc, p.qty, Math.round(p.lb * 100) / 100, p.lines.length, p.tote ? 1 : 0]);
 }
@@ -475,6 +496,259 @@ class PackHist {
     this.last = null;            // the model built from the newest export, for the drill-down
     try { fs.mkdirSync(this.dir, { recursive: true }); } catch (e) { /* read-only is fine */ }
     try { const t = fs.readFileSync(this.file, 'utf8'); this.history = JSON.parse(t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t) || {}; } catch (e) { this.history = {}; }
+    /* the slim per-person rollup; a PC that has blocks but no rollup yet
+       (every PC, the first time this runs) builds it from the blocks */
+    this.peopleFile = path.join(this.dir, 'people.json');
+    this.people = {};            // shiftKey -> slim shift
+    this.peopleOldDirty = 0;     // pushes left that should carry the whole rollup, not just the recent days
+    try { const t = fs.readFileSync(this.peopleFile, 'utf8'); this.people = JSON.parse(t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t) || {}; } catch (e) { this.people = {}; }
+    let seeded = false;
+    for (const k in this.history) if (!this.people[k]) { this.people[k] = slimShift(this.history[k]); seeded = true; }
+    if (seeded) this.savePeople();
+  }
+  /* file a shift in the slim rollup under the same rule as the blocks: a
+     newer day is taken as read, an older one only when it holds more */
+  keepPeople(k, S, taken) {
+    const cur = this.people[k];
+    if (cur && !taken && slimLines(cur) >= (S.lines || 0)) return false;
+    this.people[k] = slimShift(S);
+    if (S.day < dayKey(Date.now() - PEOPLE_PUSH_DAYS * DAY)) this.peopleOldDirty = 3;
+    return true;
+  }
+  trimPeople() {
+    const cut = dayKey(Date.now() - PEOPLE_DAYS * DAY);
+    for (const k in this.people) if (k.slice(0, 10) < cut) delete this.people[k];
+  }
+  savePeople() {
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+      const tmp = this.peopleFile + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(this.people));
+      fs.renameSync(tmp, this.peopleFile);
+    } catch (e) { this.log('packlines: could not save the people rollup: ' + e.message); }
+  }
+  /* what a push carries: the recent days, or the whole rollup for a few
+     pushes after an older day changed (a backfill), so the copy gets the
+     year without every push carrying it */
+  peoplePush() {
+    const whole = this.peopleOldDirty > 0;
+    if (whole) this.peopleOldDirty--;
+    if (whole) return this.people;
+    const cut = dayKey(Date.now() - PEOPLE_PUSH_DAYS * DAY), out = {};
+    for (const k in this.people) if (k.slice(0, 10) >= cut) out[k] = this.people[k];
+    return out;
+  }
+  mergePeople(blocks) {
+    if (!blocks || typeof blocks !== 'object') return false;
+    let changed = false;
+    for (const k in blocks) { const b = blocks[k]; if (b && b.p) { this.people[k] = b; changed = true; } }
+    if (changed) { this.trimPeople(); this.savePeople(); this.version++; }
+    return changed;
+  }
+  peopleCoverage() {
+    const days = Array.from(new Set(Object.keys(this.people).map(k => k.slice(0, 10)))).sort();
+    return { days: days.length, from: days[0] || null, to: days[days.length - 1] || null };
+  }
+  /* What a carton and a line are worth, in minutes, worked out from the
+     floor's own last six weeks.
+
+     Lines an hour alone is not a fair rate, and neither is cartons an hour.
+     Measured here over 226 packer-shifts: people whose cartons held one
+     line packed 18 lines and 16 cartons an hour; people whose cartons held
+     four or more packed 38 lines and 7 cartons an hour. Same effort, a
+     different kind of work. Every carton costs something whatever is in it
+     (build it, label it, close it, send it) and every line costs a bit more
+     (find it, scan it, put it in), so a shift's work is worth
+         minutes = perCarton x cartons + perLine x lines
+     and a packer is read as the minutes their work was worth against the
+     active minutes it took. 100% is the usual pace for the mix they had.
+
+     The two numbers are a least-squares fit of active hours on cartons and
+     lines over every packer-shift of three hours or more, then fitted again
+     with the fastest quarter of those shifts set aside, so the standard is
+     the regular pace and not pulled up by the best days. A fit that comes
+     out senseless (too little history, or a negative) falls back to the
+     figures the first six weeks gave. Both can be pinned in the settings
+     (packlines.minPerCarton / minPerLine). */
+  standard() {
+    if (this._std && this._std.v === this.version) return this._std;
+    const c = (this.override || this.cfg.get().packlines || {});
+    const FALL = { perCarton: 2.6, perLine: 1.05 };
+    let out = null;
+    if (c.minPerCarton > 0 && c.minPerLine > 0) out = { perCarton: +c.minPerCarton, perLine: +c.minPerLine, basis: 'set', shifts: 0 };
+    if (!out) {
+      const cut = dayKey(Date.now() - 45 * DAY), rows = [];
+      for (const k in this.people) { if (k.slice(0, 10) < cut) continue; const B = this.people[k]; for (const w in B.p) { const r = B.p[w]; if (r[1] >= 3 && r[2] > 0 && r[0] > 0) rows.push([r[2], r[0], r[1]]); } }
+      const fit = list => {
+        let s11 = 0, s12 = 0, s22 = 0, s1y = 0, s2y = 0;
+        list.forEach(([C, L, H]) => { s11 += C * C; s12 += C * L; s22 += L * L; s1y += C * H; s2y += L * H; });
+        const det = s11 * s22 - s12 * s12;
+        if (!(det > 1e-6)) return null;
+        const a = (s1y * s22 - s2y * s12) / det * 60, b = (s11 * s2y - s12 * s1y) / det * 60;
+        return (a > 0.3 && b > 0.1 && a < 30 && b < 30) ? { a, b } : null;
+      };
+      let f = rows.length >= 30 ? fit(rows) : null;
+      if (f) {
+        /* again without the fastest quarter: the regular pace */
+        const scored = rows.map(r => [r, (f.a * r[0] + f.b * r[1]) / 60 / r[2]]).sort((x, y) => x[1] - y[1]);
+        const f2 = fit(scored.slice(0, Math.floor(scored.length * 0.75)).map(x => x[0]));
+        if (f2) f = f2;
+      }
+      out = f ? { perCarton: Math.round(f.a * 100) / 100, perLine: Math.round(f.b * 100) / 100, basis: 'fit', shifts: rows.length }
+              : Object.assign({ basis: 'default', shifts: rows.length }, FALL);
+    }
+    out.v = this.version;
+    this._std = out;
+    return out;
+  }
+  /* Everyone who packed over a week, a month or a year: one row each, with
+     the day-by-day rate behind it for the trend. Rates are lines per active
+     hour; the yardstick is the median packer of the same period, because
+     there is no pack standard to hold anyone to. */
+  peopleReport(days, shiftName) {
+    const st = this.settings();
+    const want = Math.max(1, Math.min(PEOPLE_DAYS, +days || 7));
+    const cut = dayKey(Date.now() - (want - 1) * DAY);
+    const keys = Object.keys(this.people).filter(k => k.slice(0, 10) >= cut).sort();
+    const names = Array.from(new Set(Object.keys(this.people).map(k => this.people[k].name))).sort();
+    const by = {}, dayRate = {}, daySet = new Set();
+    const std = this.standard(), worthH = (C, L) => (std.perCarton * C + std.perLine * L) / 60;
+    let lines = 0, hours = 0, cartons = 0, pieces = 0;
+    keys.forEach(k => {
+      const B = this.people[k];
+      if (shiftName && B.name !== shiftName) return;
+      for (const w in B.p) {
+        const r = B.p[w];
+        if (!r[0]) continue;
+        const P = by[w] || (by[w] = { who: w, days: new Set(), shifts: 0, lines: 0, hours: 0, cartons: 0, pieces: 0, scans: 0, lb: 0, worth: 0, benches: {}, first: null, last: null });
+        P.days.add(B.day); P.shifts++; P.lines += r[0]; P.hours += r[1]; P.cartons += r[2]; P.pieces += r[3]; P.scans += r[4]; P.lb += r[5];
+        P.worth += B.dayHours || st.shiftHours;
+        if (r[8]) P.benches[r[8]] = (P.benches[r[8]] || 0) + r[0];
+        if (!P.first || B.day < P.first) P.first = B.day;
+        if (!P.last || B.day > P.last) P.last = B.day;
+        const d = (dayRate[w] || (dayRate[w] = {}))[B.day] || (dayRate[w][B.day] = { lines: 0, hours: 0, cartons: 0 });
+        d.lines += r[0]; d.hours += r[1]; d.cartons += r[2];
+        daySet.add(B.day);
+        lines += r[0]; hours += r[1]; cartons += r[2]; pieces += r[3];
+      }
+    });
+    const x = Array.from(daySet).sort();
+    const people = Object.values(by).map(P => {
+      let bench = '', n = -1; for (const b in P.benches) if (P.benches[b] > n) { n = P.benches[b]; bench = b; }
+      return { who: P.who, days: P.days.size, shifts: P.shifts, lines: P.lines, hours: round3(P.hours), cartons: P.cartons, pieces: P.pieces, scans: P.scans, lb: P.lb,
+               rate: P.hours > 0 ? Math.round(P.lines / Math.max(0.25, P.hours) * 10) / 10 : 0,
+               cartonRate: P.hours > 0 ? Math.round(P.cartons / Math.max(0.25, P.hours) * 10) / 10 : 0,
+               lpc: P.cartons > 0 ? Math.round(P.lines / P.cartons * 100) / 100 : null,
+               /* the work's worth against the time it took: 100 is the usual pace for this mix */
+               pct: P.hours > 0 ? Math.round(worthH(P.cartons, P.lines) / Math.max(0.25, P.hours) * 100) : null,
+               prod: P.worth > 0 && P.hours > 0 ? Math.min(100, Math.round(P.hours / P.worth * 100)) : null,
+               bench, benches: Object.keys(P.benches).length, first: P.first, last: P.last };
+    });
+    /* The yardstick: the average packer, with the high performers left out.
+       Packing has no standard, and the middle of the whole field is pulled
+       about by whoever had a run of easy work, so the bar people are read
+       against is the plain average rate of the regular packers once the
+       top quarter is set aside. Regular means real time in the period (a
+       shift's worth for a month or a year, two hours for a week) and at
+       least two active hours a day worked, which keeps a lead who packs
+       the odd line out of it. */
+    const need = want >= 30 ? 8 : 2;
+    let field = people.filter(p => p.hours >= need && p.hours / Math.max(1, p.days) >= 2);
+    if (field.length < 4) field = people.filter(p => p.hours >= 1);
+    field = field.map(p => p.rate).sort((a, b) => a - b);
+    const dropped = field.length >= 4 ? Math.ceil(field.length * 0.25) : 0;
+    const kept = field.slice(0, field.length - dropped);
+    const avg = kept.length ? Math.round(kept.reduce((t, v) => t + v, 0) / kept.length * 10) / 10 : null;
+    people.forEach(p => { p.vsAvg = avg ? Math.round(p.rate / avg * 100) : null; });
+    const series = { x, people: {} };
+    people.forEach(p => { series.people[p.who] = x.map(d => { const v = (dayRate[p.who] || {})[d]; return v && v.hours > 0 ? Math.round(worthH(v.cartons, v.lines) / Math.max(0.25, v.hours) * 100) : null; }); });
+    const crewPct = hours > 0 ? Math.round(worthH(cartons, lines) / hours * 100) : null;
+    return { v: this.version, days: want, shiftName: shiftName || null, shiftNames: names, daysWithData: x.length, from: x[0] || null, to: x[x.length - 1] || null,
+             dayHours: st.shiftHours, prodFloor: st.prodFloor, windowMin: st.windowMin, avg, avgOf: kept.length, avgLeftOut: dropped,
+             standard: { perCarton: std.perCarton, perLine: std.perLine, basis: std.basis, shifts: std.shifts }, crewPct,
+             summary: { packers: people.length, lines, hours: Math.round(hours * 10) / 10, cartons, pieces, rate: hours > 0 ? Math.round(lines / hours * 10) / 10 : 0 },
+             people, series, coverage: this.peopleCoverage() };
+  }
+  /* one packer: every shift in the period, and every month on file */
+  person(who, days, shiftName) {
+    const id = String(who || '').trim().toUpperCase();
+    const st = this.settings();
+    const want = Math.max(1, Math.min(PEOPLE_DAYS, +days || 30));
+    const cut = dayKey(Date.now() - (want - 1) * DAY);
+    const rows = [], months = {};
+    const std = this.standard(), worthH = (C, L) => (std.perCarton * C + std.perLine * L) / 60;
+    Object.keys(this.people).sort().forEach(k => {
+      const B = this.people[k], r = B.p && B.p[id];
+      if (!r || !r[0]) return;
+      if (shiftName && B.name !== shiftName) return;
+      const M = months[B.day.slice(0, 7)] || (months[B.day.slice(0, 7)] = { month: B.day.slice(0, 7), days: new Set(), lines: 0, hours: 0, cartons: 0, worth: 0 });
+      M.days.add(B.day); M.lines += r[0]; M.hours += r[1]; M.cartons += r[2]; M.worth += B.dayHours || st.shiftHours;
+      if (B.day >= cut) rows.push({ day: B.day, shift: B.name, lines: r[0], hours: r[1], cartons: r[2], pieces: r[3], lb: r[5], first: r[6], last: r[7], bench: r[8],
+                                    rate: r[1] > 0 ? Math.round(r[0] / Math.max(0.25, r[1]) * 10) / 10 : 0,
+                                    pct: r[1] > 0 ? Math.round(worthH(r[2], r[0]) / Math.max(0.25, r[1]) * 100) : null,
+                                    prod: Math.min(100, Math.round(r[1] / (B.dayHours || st.shiftHours) * 100)) });
+    });
+    return { who: id, days: want, rows: rows.reverse(),
+             months: Object.values(months).map(M => ({ month: M.month, days: M.days.size, lines: M.lines, hours: Math.round(M.hours * 10) / 10, cartons: M.cartons,
+               rate: M.hours > 0 ? Math.round(M.lines / Math.max(0.25, M.hours) * 10) / 10 : 0,
+               pct: M.hours > 0 ? Math.round(worthH(M.cartons, M.lines) / Math.max(0.25, M.hours) * 100) : null, prod: M.worth > 0 ? Math.min(100, Math.round(M.hours / M.worth * 100)) : null })) };
+  }
+  /* The year for the people page. The first backfill for this page reached
+     back two months; the people page offers a year, the same as the picker
+     one. The windows an earlier picker backfill collected kept no pack
+     lines, so they are read again.
+
+     A backfill holds the live pull for as long as it runs, and a year at
+     this floor's volume is hours of SAP, not minutes. So it is done at
+     night and in instalments: started only when no shift is on the clock,
+     told to start no new window after three quarters of an hour before the
+     next shift, and picked up the following night from where it stopped
+     (newest windows first, so the recent months land first). The marker
+     records how far back it has reached; a fortnight of nights is the
+     most it will spend. */
+  autoYear(app, now) {
+    if (!app || !app.backfill || app.cloudMode) return false;
+    const marker = path.join(this.dir, 'backfill-year.json');
+    let mk = null;
+    try { mk = JSON.parse(fs.readFileSync(marker, 'utf8')); } catch (e) { mk = null; }
+    if (mk && (mk.done || mk.skipped)) return false;
+    const put = o => { try { fs.writeFileSync(marker, JSON.stringify(o)); } catch (e) { /* fine */ } };
+    /* the two-month run goes first, and has to be finished */
+    if (!fs.existsSync(path.join(this.dir, 'backfill.json'))) return false;
+    const st = app.backfill.status();
+    if (st && st.running) return false;
+    const t = now || new Date();
+    if (!mk && this.peopleCoverage().days >= 250) { put({ at: t.getTime(), skipped: 'the rollup already held ' + this.peopleCoverage().days + ' days' }); return false; }
+    /* how far back the nights so far have reached: the oldest window that
+       landed since the first night began */
+    let reached = (mk && mk.reached) || null;
+    if (mk) {
+      const sl = (app.backfill.mem && app.backfill.mem.slices) || {};
+      for (const id in sl) { const x = sl[id]; if (!x || x.failed || !(x.at >= mk.at)) continue; const from = id.slice(0, 10); if (!reached || from < reached) reached = from; }
+    }
+    if (mk && ((reached && reached <= dayKey(t.getTime() - 351 * DAY)) || mk.nights >= 14)) {
+      put(Object.assign({}, mk, { reached, done: t.getTime(), gaveUp: !(reached && reached <= dayKey(t.getTime() - 351 * DAY)) }));
+      this.log('packlines: the year backfill for the packer people page is finished' + (reached ? ' (back to ' + reached + ')' : ''));
+      return false;
+    }
+    /* one instalment a night */
+    if (mk && t.getTime() - (mk.lastAt || 0) < 12 * 3600000) return false;
+    let pu = null;
+    try { pu = app.puller && app.puller.status ? app.puller.status() : null; } catch (e) { pu = null; }
+    if (!pu || !pu.enabled || pu.stopped || !(pu.sap && pu.sap.ok) || pu.lastOk === false) return false;
+    /* off the clock, with at least two hours before anybody is back on it */
+    const sched = schedule.parseSchedule(this.settings().schedule);
+    const working = ms => { const d = new Date(ms), h = d.getHours() + d.getMinutes() / 60; return (schedule.dayShape(sched, dayKey(ms)).working || []).some(([a, b]) => h >= a && h < b); };
+    if (working(t.getTime())) return false;
+    let free = 1;
+    while (free < 24 * 4 && !working(t.getTime() + free * 15 * 60000)) free++;
+    const until = t.getTime() + free * 15 * 60000 - 45 * 60000;
+    if (until - t.getTime() < 75 * 60000) return false;
+    const r = app.backfill.start({ days: 365, chunk: 14, force: true, redo: true, until, skip: s => !!reached && s.from >= reached });
+    put({ at: mk ? mk.at : t.getTime(), lastAt: t.getTime(), nights: ((mk && mk.nights) || 0) + 1, reached, started: !!r.ok, why: r.ok ? '' : (r.error || '') });
+    this.log('packlines: ' + (r.ok ? ('year backfill for the packer people page, night ' + (((mk && mk.nights) || 0) + 1) + (reached ? ', carrying on from ' + reached : '') +
+      '; no new window after ' + new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' (the live pull waits while it runs)') : ('could not start the year backfill: ' + (r.error || ''))));
+    return !!r.ok;
   }
   /* the pack settings, with the schedule the picker page uses so both pages
      agree on which shift a scan belongs to */
@@ -506,12 +780,14 @@ class PackHist {
     if (!keepFuller) { m.rowsRef = rows; this.last = m; }
     const days = Array.from(new Set(Object.values(m.shifts).map(S => S.day))).sort();
     const recent = keepFuller ? [] : days.slice(-2);
-    let changed = false;
+    let changed = false, pchanged = false;
     for (const k in m.shifts) {
       const S = m.shifts[k];
       const cur = this.history[k];
       if (!cur || recent.indexOf(S.day) >= 0 || S.lines > cur.lines || (S.lines === cur.lines && S.scans >= cur.scans)) { this.history[k] = S; changed = true; }
+      if (this.keepPeople(k, S, recent.indexOf(S.day) >= 0)) pchanged = true;
     }
+    if (pchanged) { this.trimPeople(); this.savePeople(); if (!changed) this.version++; }
     if (changed) {
       const keys = Object.keys(this.history).sort();
       while (keys.length > HISTORY_KEEP) delete this.history[keys.shift()];
@@ -552,8 +828,8 @@ class PackHist {
   merge(blocks) {
     if (!blocks || typeof blocks !== 'object') return false;
     let changed = false;
-    for (const k in blocks) { this.history[k] = blocks[k]; changed = true; }
-    if (changed) { this.version++; this.save(); }
+    for (const k in blocks) { this.history[k] = blocks[k]; this.people[k] = slimShift(blocks[k]); changed = true; }
+    if (changed) { this.version++; this.save(); this.trimPeople(); this.savePeople(); }
     return changed;
   }
   save() {
@@ -616,4 +892,4 @@ function summaryRows(shifts) {
   return [head].concat(body);
 }
 
-module.exports = { DEFAULTS, build, PackHist, compactLines, LINE_COLS, summaryRows, toCsv, msOf, dayKey, clock, missingColumns, activeWindows, subtractBlocked, shiftShape };
+module.exports = { slimShift, PEOPLE_DAYS, DEFAULTS, build, PackHist, compactLines, LINE_COLS, summaryRows, toCsv, msOf, dayKey, clock, missingColumns, activeWindows, subtractBlocked, shiftShape };
