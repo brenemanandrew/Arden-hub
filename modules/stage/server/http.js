@@ -410,7 +410,9 @@ class Api {
       if(cfg.mode === 'cloud' && !hostViewOk(req, String((cfg.auth && cfg.auth.quadCode) || '')))
         return this.json(res, { error: 'not available here' }, 404);
       return this.file(res, path.join(WEB, 'quad.html'));
-    }    if(p === '/ops' || p === '/ops.html') return this.file(res, path.join(WEB, 'ops.html'));
+    }    /* TEST: the one-screen overview with every section, each card opening its page */
+    if(p === '/overview' || p === '/overview.html') return this.file(res, path.join(WEB, 'overview.html'));
+    if(p === '/ops' || p === '/ops.html') return this.file(res, path.join(WEB, 'ops.html'));
     if(p === '/api/board') return this.json(res, board.build(this.app));
     /* The pack board moved out: it is its own app at ardenpack.fly.dev,
        reading the same export folder. Anyone with the old address in a

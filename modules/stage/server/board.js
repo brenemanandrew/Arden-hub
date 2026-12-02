@@ -187,6 +187,7 @@ function build(app){
     linesPickedYesterday: Math.max(O.pickDays[yestKey] || 0, app.lines ? app.lines.count(yestKey) : 0),
     latestPick: O.latestPick || null, haveLineDates: !!O.haveDate,
     byHour: { today: todayH.orders, yesterday: yestH.orders, totesToday: todayH.totes }, hourRange: shift ? [Math.floor(new Date(shift.from).getHours()), Math.min(23, Math.ceil(new Date(shift.to).getHours()) + 1)] : [6, 22],
+    pickGoal: Math.max(0, parseInt(settings.goalLines, 10) || 0),
     onPace: goal ? (ordersToday + rate * Math.max(0, shiftH - elapsedH) >= goal) : null,
     logCoverageDays: comp.length ? Math.round((now - Math.min.apply(null, comp.map(r => r.departed))) / 86400000) : 0
   };
@@ -220,6 +221,13 @@ function build(app){
     catch(e){ pickSide = { available: false, reason: e.message }; }
   } else pickSide.reason = wh ? (wh.error || wh.status || 'not loaded') : 'not loaded';
 
+  /* replenishment, from the same task export (Activity REPL) */
+  let replen = { available: false, reason: '' };
+  if(wh && wh.status === 'ok' && wh.full){
+    try{ replen = Object.assign({ available: true, written: wh.mtime }, model.computeReplen(wh.full, todayKey, (settings.replen || {}).confirmedPerReplen)); }
+    catch(e){ replen = { available: false, reason: e.message }; }
+  } else replen.reason = pickSide.reason;
+
   /* feed health */
   const files = app.ingest.diag();
   const pu = app.puller.status();
@@ -240,7 +248,7 @@ function build(app){
     v: app.ingest.version + '.' + (app.dwell ? app.dwell.version : 0), now, todayKey,
     title: (v2.title || settings.title || 'Arden DC Dashboard'),
     thresholds: { yellowMin, redMin, lateMin },
-    summary, lanes, hospital, zones: zoneOut, clearNext, stuck, pace, pickSide, feed,
+    summary, lanes, hospital, zones: zoneOut, clearNext, stuck, pace, pickSide, replen, feed,
     laneRows: [lc.row1.map(b => b.toUpperCase()), lc.row2.map(b => b.toUpperCase()), lc.bottom.map(b => b.toUpperCase())]
   };
 }

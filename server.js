@@ -161,7 +161,7 @@ async function handle(req, res) {
     /* served as the module wrote them, no hub bar: TV views, panels, the
        phone view, anything inside an iframe, and the stage module's home,
        a one-screen overview that scales itself under its own bar only */
-    const tv = u.searchParams.get('tv') === '1' || /^\/(panel|fit|phone)/.test(sub) || String(req.headers['sec-fetch-dest'] || '') === 'iframe' ||
+    const tv = u.searchParams.get('tv') === '1' || /^\/(panel|fit|phone|overview)/.test(sub) || String(req.headers['sec-fetch-dest'] || '') === 'iframe' ||
       (mod === 'stage' && /^\/(index\.html)?$/.test(sub));
     return modules.proxy(mod, req, res, {
       proto: DEV ? 'http' : 'https', ip: clientIp(req), bare: open || tv,

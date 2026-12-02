@@ -90,6 +90,7 @@
       <div class="card" data-mod="zones"><h2>Staging by zone</h2><div id="zones" class="zbars"></div></div>
       <div class="card" id="map" data-mod="map"><h2>Lane map <span>live</span></h2><div id="minilanes"></div></div>
       <div class="card pickside" data-mod="pickside"><h2>Pick side <span>warehouse task feed</span></h2><div id="pickSide"></div></div>
+      <div class="card pickside" data-mod="replen"><h2>Replenishment <span>REPL tasks today</span></h2><div id="replen"></div></div>
     </div>
   </div>
 </main>
@@ -175,6 +176,12 @@ window.renderBoard = function(m){
       ).join('') + '</div>' +
       '<div class="empty-note">' + ps.confirmed + ' confirmed today, ' + ps.open + ' open tasks. Through/h is the area\'s combined output over the span it was worked, so it rises with headcount and is not a per-person figure. Standards come from <a href="/pickers">Pick standards</a>; performance against them is on that page, where the rate is measured per person.</div>'
     : '<div class="unavail"><b>Not available yet.</b> The warehouse task export has not produced a real file (' + H.esc(ps.reason || 'not loaded') + '). This card fills in with picks per area and rate per hour the moment it does. Nothing else on this page depends on it.</div>';
+  const rp = m.replen || { available: false, reason: 'not in this build' };
+  $('replen').innerHTML = rp.available
+    ? '<div class="zbars"><div><b>Open</b></div><div class="track"><i style="width:' + ((rp.open + rp.complete) ? rp.open / (rp.open + rp.complete) * 100 : 0).toFixed(0) + '%;background:var(--amber)"></i></div><div class="n"><b>' + rp.open + '</b></div>' +
+      '<div><b>Complete</b></div><div class="track"><i style="width:' + ((rp.open + rp.complete) ? rp.complete / (rp.open + rp.complete) * 100 : 0).toFixed(0) + '%"></i></div><div class="n"><b>' + rp.complete + '</b></div></div>' +
+      '<div class="empty-note">Open = REPL tasks created today with no status. Complete = ' + rp.confirmedTasks + ' confirmed REPL tasks today / ' + rp.confirmedPerReplen + ' (each replen confirms twice, same reason ARDENINCONFREP is ignored).</div>'
+    : '<div class="unavail"><b>Not available yet.</b> (' + H.esc(rp.reason || 'not loaded') + ')</div>';
   mods.apply();
 };
 window.renderOffline = function(){ $('feed').className = 'feed bad'; $('feedText').textContent = 'service not reachable'; };

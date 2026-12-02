@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arden DC Dashboard - Overview (test)</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  /* TEST PAGE. One screen for everything, each card opens the page behind it.
+     Drawn on a fixed 1920x1080 stage and scaled to the screen, like the quad,
+     so a wall panel, a monitor and a laptop all show the same layout.
+     Reads only what the app already serves: /api/board, /api/pickers,
+     /api/packers, /api/months, /api/status. */
+  :root{ --bg:#0e1012; --tile:#171a1d; --tile2:#1d2125; --ring:#2a2f34; --hair:#23282d; --ink:#f2f4f5; --ink2:#b7bec4; --mut:#7d868e;
+         --amber:#f5a623; --ok:#3fb27f; --warn:#e8b341; --crit:#e5484d; --blue:#4b8fe0; --track:#262b30;
+         --lnG:#173a2a; --lnY:#4a3c12; --lnR:#4d1c1f; --lnE:#22272c; --hosp:#1c2340; }
+  body.light{ --bg:#eef0f2; --tile:#fff; --tile2:#f3f5f7; --ring:#d5dade; --hair:#e6e9ec; --ink:#14181c; --ink2:#4a535b; --mut:#6b747c;
+         --track:#e3e7ea; --lnG:#d4efe1; --lnY:#fbedc4; --lnR:#f9d3d4; --lnE:#eceff1; --hosp:#dfe6fb; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; height:100%; overflow:hidden; background:#000; }
+  body{ font-family:"Segoe UI", system-ui, sans-serif; color:var(--ink); }
+  #stage{ position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:top left; background:var(--bg); }
+  a{ color:inherit; text-decoration:none; }
+
+  header{ height:64px; background:#000; color:#fff; display:flex; align-items:center; gap:14px; padding:0 20px; border-bottom:2px solid var(--amber); position:relative; z-index:20; }
+  header img{ height:34px; }
+  header .t{ font-size:24px; font-weight:800; white-space:nowrap; } header .t b{ color:var(--amber); }
+  header .test{ font-size:12px; font-weight:900; letter-spacing:.1em; background:var(--amber); color:#000; border-radius:5px; padding:3px 8px; }
+  header .feed{ font-size:13px; color:#b7bec4; font-weight:700; white-space:nowrap; }
+  header .grow{ flex:1; }
+  .clock{ font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .ib{ width:44px; height:44px; border:1px solid #333; border-radius:8px; display:flex; align-items:center; justify-content:center; color:#fff; background:#151515; cursor:pointer; position:relative; }
+  .ib:hover{ border-color:var(--amber); }
+  .ib svg{ width:22px; height:22px; fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .dot{ width:14px; height:14px; border-radius:50%; background:#666; }
+  .dot.ok{ background:var(--ok); box-shadow:0 0 10px var(--ok); } .dot.warn{ background:var(--warn); box-shadow:0 0 10px var(--warn); } .dot.bad{ background:var(--crit); box-shadow:0 0 10px var(--crit); }
+  .viewer{ display:flex; align-items:center; gap:10px; background:#151515; border:1px solid #333; border-radius:22px; padding:4px 14px 4px 4px; font-size:15px; font-weight:700; white-space:nowrap; }
+  .viewer .av{ width:34px; height:34px; border-radius:50%; background:var(--amber); color:#000; display:flex; align-items:center; justify-content:center; }
+  .viewer .av svg{ width:20px; height:20px; fill:none; stroke:#000; stroke-width:2; }
+  .viewer small{ display:block; font-size:11px; color:#7d868e; font-weight:700; letter-spacing:.08em; }
+  #menu{ position:absolute; right:84px; top:60px; background:#111; border:1px solid #333; border-radius:10px; padding:8px; display:none; min-width:240px; box-shadow:0 8px 30px #000; }
+  #menu.open{ display:block; }
+  #menu a{ display:block; padding:10px 14px; border-radius:6px; font-size:16px; font-weight:700; color:#fff; }
+  #menu a:hover{ background:#222; color:var(--amber); }
+  #menu hr{ border:0; border-top:1px solid #2a2a2a; margin:6px 0; }
+
+  main{ position:absolute; top:64px; left:0; right:0; bottom:0; padding:16px; display:grid; gap:14px;
+        grid-template-columns:1fr 1fr 1fr 360px; grid-template-rows:200px 330px 1fr; }
+  .c{ background:var(--tile); border:1px solid var(--ring); border-radius:12px; padding:14px 18px; position:relative; min-width:0; overflow:hidden; cursor:pointer; }
+  .c:hover{ border-color:var(--amber); }
+  .c h2{ margin:0 0 8px; font-size:14px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--mut); display:flex; align-items:center; gap:10px; }
+  .c h2 .s{ text-transform:none; letter-spacing:0; font-weight:600; }
+  .c h2 .go{ margin-left:auto; font-size:12px; color:var(--amber); letter-spacing:.05em; border:1px solid #6a5220; border-radius:6px; padding:3px 8px; }
+  .big{ font-size:64px; font-weight:900; letter-spacing:-.03em; line-height:1; font-variant-numeric:tabular-nums; }
+  .big small{ font-size:26px; color:var(--ink2); font-weight:600; letter-spacing:0; }
+  .sub{ color:var(--ink2); font-size:15px; margin-top:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar{ height:16px; border-radius:8px; background:var(--track); overflow:hidden; margin-top:12px; } .bar i{ display:block; height:100%; background:var(--ok); border-radius:8px; }
+  .split{ display:flex; height:120px; } .split>div{ flex:1; padding:0 12px; min-width:0; } .split>div+div{ border-left:2px solid var(--ring); }
+  .k{ font-size:13px; color:var(--mut); font-weight:800; letter-spacing:.06em; }
+  .rep{ display:flex; align-items:center; gap:18px; } .rep .rows div{ font-size:18px; margin:6px 0; color:var(--ink2); } .rep .rows b{ font-size:34px; color:var(--ink); margin-left:8px; }
+  .na{ color:var(--mut); font-size:15px; line-height:1.4; margin-top:10px; }
+
+  .lanes{ position:absolute; top:44px; left:18px; right:18px; bottom:14px; display:grid; grid-template-columns:repeat(10,1fr); grid-auto-rows:minmax(0,1fr); gap:6px; }
+  .ln{ border-radius:6px; background:var(--lnE); display:flex; flex-direction:column; justify-content:center; align-items:center; font-size:12px; font-weight:800; color:var(--ink2); min-width:0; overflow:hidden; white-space:nowrap; }
+  .ln b{ font-size:15px; color:var(--ink); }
+  .ln.fresh{ background:var(--lnG); } .ln.aging{ background:var(--lnY); } .ln.late{ background:var(--lnR); outline:2px solid var(--crit); }
+  .ln.hosp{ background:var(--hosp); outline:1px dashed var(--blue); }
+  .legend{ grid-column:1/-1; font-size:12px; font-weight:700; color:var(--mut); display:flex; gap:14px; align-items:center; }
+  .legend i{ display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+
+  table{ width:100%; border-collapse:collapse; font-size:15px; } td{ padding:7px 6px; border-bottom:1px solid var(--hair); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:330px; }
+  td.n{ text-align:right; font-weight:800; }
+  .tag{ font-size:11px; font-weight:900; padding:3px 7px; border-radius:5px; letter-spacing:.05em; }
+  .tag.x{ background:var(--crit); color:#fff; } .tag.c{ background:#2b3a4f; color:#9cc3f5; } .tag.a{ background:var(--warn); color:#000; } .tag.r{ background:var(--ok); color:#000; }
+
+  .mo{ display:grid; grid-template-columns:72px 1fr 56px; gap:10px; align-items:center; font-size:15px; font-weight:700; margin:12px 0; }
+  .mo .tr{ height:18px; background:var(--track); border-radius:9px; overflow:hidden; } .mo .tr i{ display:block; height:100%; background:var(--amber); }
+  .mo .tr i.good{ background:var(--ok); } .mo .n{ text-align:right; color:var(--ink2); }
+
+  .ops{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:10px; }
+  .ops .s{ background:var(--tile2); border-radius:8px; padding:10px 12px; } .ops .s b{ display:block; font-size:30px; font-variant-numeric:tabular-nums; }
+  .ops .s span{ font-size:12px; color:var(--mut); font-weight:800; letter-spacing:.06em; }
+  .chart{ position:absolute; left:18px; right:18px; bottom:12px; top:150px; }
+  .chart svg{ width:100%; height:100%; display:block; }
+  .chart text{ font:800 13px "Segoe UI", system-ui, sans-serif; fill:var(--mut); } .chart text.now{ fill:var(--amber); } .chart text.v{ fill:var(--ink2); font-weight:700; }
+  .foot{ position:absolute; bottom:10px; left:18px; right:18px; font-size:12px; color:var(--mut); }
+
+  /* lane popover */
+  #pop{ position:absolute; z-index:30; background:var(--tile); border:1px solid var(--amber); border-radius:10px; padding:12px 14px; min-width:260px; max-width:420px; box-shadow:0 10px 30px #000a; display:none; font-size:14px; }
+  #pop.open{ display:block; } #pop h3{ margin:0 0 6px; font-size:18px; } #pop .row{ color:var(--ink2); margin:3px 0; } #pop a{ color:var(--amber); font-weight:800; display:inline-block; margin-top:8px; }
+
+  /* tutorial: each card shows what it is and where it goes */
+  .help{ display:none; position:absolute; inset:0; background:rgba(0,0,0,.82); color:#fff; padding:18px; font-size:16px; line-height:1.45; z-index:5; }
+  .help b{ color:var(--amber); display:block; font-size:18px; margin-bottom:6px; }
+  body.tour .help{ display:block; }
+</style>
+</head>
+<body>
+<div id="stage">
+<header>
+  <img src="/web/logo.png" alt="Hubbell">
+  <div class="t">ARDEN DC <b>DASHBOARD</b></div>
+  <span class="test" title="This page is a test. Nothing else links to it except the Stage menu.">TEST</span>
+  <span class="feed" id="feedText">connecting...</span>
+  <div class="grow"></div>
+  <div class="viewer" id="viewer" title="Who is looking at this board">
+    <div class="av"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/></svg></div>
+    <div><span id="vName">Signed in</span><small id="vSub">VIEWER</small></div>
+  </div>
+  <div class="ib" id="bStatus" title="SAP feed status"><span class="dot" id="dot"></span></div>
+  <a class="ib" href="/" title="Home"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg></a>
+  <div class="ib" id="bTheme" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M8.5 14.6a5.5 5.5 0 1 1 7 0c-.7.6-1 1.2-1 1.9V17H9.5v-.5c0-.7-.3-1.3-1-1.9z"/><path d="M9.5 19h5M10.5 21.5h3"/></svg></div>
+  <div class="ib" id="bHelp" title="What is on this page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1 .9-1 1.7v.4"/><circle cx="12" cy="17" r=".6"/></svg></div>
+  <div class="ib" id="bFull" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></div>
+  <div class="ib" id="bMenu" title="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div>
+  <div class="clock" id="clock">--:--</div>
+  <nav id="menu">
+    <a href="/tv">Floor TV (lanes)</a>
+    <a href="/ops">Ops view</a>
+    <a href="/board">Classic board</a>
+    <a href="/quad">Wall panel (quad)</a>
+    <hr>
+    <a href="/pickers">Picker report</a>
+    <a href="/packers">Packer report</a>
+    <a href="/people">People</a>
+    <a href="/months">Months</a>
+    <hr>
+    <a href="/help">Help</a>
+  </nav>
+</header>
+
+<main>
+  <div class="c" data-go="/tv" id="cShip">
+    <h2>Orders shipped <span class="go">LANES &rsaquo;</span></h2>
+    <div class="big" id="shipN">-</div><div class="sub" id="shipS">&nbsp;</div>
+    <div class="help"><b>Orders shipped</b>Orders whose totes left a staging lane today. Opens the floor lane board.</div>
+  </div>
+  <div class="c" data-go="/pickers" id="cPick">
+    <h2>Picks completed <span class="go">PICKERS &rsaquo;</span></h2>
+    <div class="big"><span id="pickN">-</span> <small id="pickG"></small> <span id="pickFace" style="font-size:44px"></span></div>
+    <div class="bar"><i id="pickBar" style="width:0"></i></div><div class="sub" id="pickS">&nbsp;</div>
+    <div class="help"><b>Picks completed</b>Confirmed pick tasks this shift against the day's goal (Settings, goal lines; 2,500 until set). The face is happy when the shift is on pace to make it. Opens the picker report.</div>
+  </div>
+  <div class="c" data-go="/ops" id="cProg">
+    <h2>In progress <span class="go">OPS &rsaquo;</span></h2>
+    <div class="split">
+      <div><div class="k">UNDER 4 HRS</div><div class="big" id="progU" style="color:var(--ok)">-</div><div class="sub">orders staged</div></div>
+      <div><div class="k">OVER 4 HRS</div><div class="big" id="progO" style="color:var(--crit)">-</div><div class="sub" id="progOld">&nbsp;</div></div>
+    </div>
+    <div class="help"><b>In progress</b>Orders sitting in the staging lanes, split at 4 hours by their oldest tote. Opens the ops view.</div>
+  </div>
+  <div class="c" data-go="/ops" id="cRepl">
+    <h2>Replenishment <span class="go">OPS &rsaquo;</span></h2>
+    <div id="replBody"><div class="na">Waiting for the warehouse task feed.</div></div>
+    <div class="help"><b>Replenishment</b>REPL tasks from today's warehouse task export. Open: no status yet. Complete: confirmed REPL tasks divided by 2, since each replen confirms twice (the reason the SAP "Confirmed replens" report is not used). Opens the ops view.</div>
+  </div>
+
+  <div class="c" data-go="/tv" id="cLanes" style="grid-column:span 2">
+    <h2>Staging lane overview <span class="s" id="lanesSub"></span><span class="go">LANE BOARD &rsaquo;</span></h2>
+    <div class="lanes" id="lanes"></div>
+    <div class="help"><b>Staging lane overview</b>Every lane as a box, coloured by the age of its oldest tote, plus the hospital lanes. Tap a lane for its orders. Tap anywhere else for the floor lane board.</div>
+  </div>
+  <div class="c" data-go="/ops" id="cNext">
+    <h2>Next up <span class="s">clear next + exceptions</span><span class="go">OPS &rsaquo;</span></h2>
+    <div id="next"></div>
+    <div class="help"><b>Next up</b>What to clear next (oldest lanes first) and the exceptions someone has to go and fix, in one list. LATE is past the red line, FIX needs a person, READY can ship now. Opens the ops view.</div>
+  </div>
+  <div class="c" data-go="/months" id="cMonths" style="grid-row:span 2">
+    <h2>Monthly perf <span class="go">MONTHS &rsaquo;</span></h2>
+    <div class="k" style="margin:4px 0 6px">PICKS VS STANDARD, LAST 6 MONTHS</div>
+    <div id="months"><div class="na">Loading...</div></div>
+    <div id="monthNow" style="border-top:1px solid var(--ring);margin-top:18px;padding-top:14px"></div>
+    <div class="foot">Tap for every month and every day on the Months page.</div>
+    <div class="help"><b>Monthly perf</b>Each month's picks against what those hours should have produced at each area's standard, up to 6 months. Opens the Months page.</div>
+  </div>
+
+  <div class="c" data-go="/pickers" id="cPickOps" style="grid-column:span 2">
+    <h2>Pick ops <span class="s" id="pickOpsSub"></span><span class="go">PICKER REPORT &rsaquo;</span></h2>
+    <div class="ops"><div class="s"><span>PICKERS ON</span><b id="poP">-</b></div><div class="s"><span>PICKS / HR</span><b id="poR">-</b></div><div class="s"><span>OPEN PICK TASKS</span><b id="poO">-</b></div></div>
+    <div class="chart" id="pickChart"></div>
+    <div class="help"><b>Pick ops</b>Who is picking, the crew's rate, open pick tasks, and picks in each hour of the shift. The amber hour is now. Opens the picker report.</div>
+  </div>
+  <div class="c" data-go="/packers" id="cPackOps">
+    <h2>Pack ops <span class="go">PACKER REPORT &rsaquo;</span></h2>
+    <div class="ops"><div class="s"><span>PACKERS ON</span><b id="paP">-</b></div><div class="s"><span>LINES / HR</span><b id="paR">-</b></div><div class="s"><span>LINES TODAY</span><b id="paL">-</b></div></div>
+    <div class="chart" id="packChart"></div>
+    <div class="help"><b>Pack ops</b>Packers today, lines an hour, lines packed, and lines in each hour. Opens the packer report.</div>
+  </div>
+</main>
+<div id="pop"></div>
+</div>
+
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+const n0 = v => v == null || isNaN(v) ? '-' : Math.round(v).toLocaleString();
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const OVER_MIN = 240;           // the "over 4 hrs" line on the In progress card
+const PICK_GOAL_DEFAULT = 2500;
+
+/* ---- stage scaling ---- */
+function fit(){ const s = Math.min(innerWidth / 1920, innerHeight / 1080); const st = $('stage'); st.style.transform = 'scale(' + s + ')'; st.style.left = ((innerWidth - 1920 * s) / 2) + 'px'; st.style.top = ((innerHeight - 1080 * s) / 2) + 'px'; }
+addEventListener('resize', fit); fit();
+
+/* ---- header tools ---- */
+const THEME = 'slh-theme';
+function applyTheme(){ let t = ''; try{ t = localStorage.getItem(THEME) || ''; }catch(e){} document.body.classList.toggle('light', t === 'light'); }
+$('bTheme').onclick = () => { const light = document.body.classList.contains('light'); try{ localStorage.setItem(THEME, light ? 'dark' : 'light'); }catch(e){} applyTheme(); };
+applyTheme();
+$('bHelp').onclick = e => { e.stopPropagation(); document.body.classList.toggle('tour'); };
+$('bFull').onclick = () => { if(document.fullscreenElement) document.exitFullscreen(); else if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); };
+$('bMenu').onclick = e => { e.stopPropagation(); $('menu').classList.toggle('open'); };
+$('bStatus').onclick = () => { location.href = '/data'; };
+function tick(){ const d = new Date(); $('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
+tick(); setInterval(tick, 10000);
+
+/* cards open their page; the tutorial and lane taps do not */
+document.querySelectorAll('.c[data-go]').forEach(c => c.addEventListener('click', e => {
+  if(document.body.classList.contains('tour')){ document.body.classList.remove('tour'); return; }
+  if(e.target.closest('.ln[data-bin]')) return;
+  location.href = c.dataset.go;
+}));
+document.addEventListener('click', e => {
+  if(!e.target.closest('#menu') && !e.target.closest('#bMenu')) $('menu').classList.remove('open');
+  if(!e.target.closest('#pop') && !e.target.closest('.ln[data-bin]')) $('pop').classList.remove('open');
+});
+
+/* ---- data ---- */
+let BOARD = null;
+const get = async u => { try{ const r = await fetch(u, { cache: 'no-store' }); if(!r.ok) return null; return await r.json(); }catch(e){ return null; } };
+
+function feed(b, st){
+  const f = (b && b.feed) || {};
+  let cls = 'ok', txt = 'SAP feed: live';
+  if(!b){ cls = 'bad'; txt = 'dashboard not reachable'; }
+  else if(f.stale || f.pushStale){ cls = 'bad'; txt = 'SAP feed: stale'; }
+  else if(f.pull && f.pull !== 'ok' && f.pull !== 'pulling'){ cls = 'warn'; txt = 'SAP feed: ' + f.pull; }
+  if(b && f.updated){ const d = new Date(f.updated); txt += ', updated ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  if(f.testMode) txt += ' (test date ' + f.testMode + ')';
+  $('dot').className = 'dot ' + cls; $('feedText').textContent = txt;
+  $('bStatus').title = txt + '. Tap for the data page.';
+  /* viewer: the door is a shared PIN, so there is no name to show. Say how
+     this screen got in and how many screens are watching. */
+  const viewers = st && (st.viewers != null ? st.viewers : st.server && st.server.viewers);
+  $('vName').textContent = (b && f.via === 'cloud') ? 'PIN viewer' : 'Host PC';
+  $('vSub').textContent = viewers != null ? (viewers + ' SCREEN' + (viewers === 1 ? '' : 'S') + ' WATCHING') : 'VIEWER';
+}
+
+function shipCard(b){
+  const p = b.pace || {};
+  $('shipN').innerHTML = n0(p.ordersClearedToday) + ' <small>orders</small>';
+  $('shipS').textContent = n0(p.totesClearedToday) + ' totes out' + (p.ratePerHour != null ? ' · ' + p.ratePerHour + ' an hour' : '') + (p.ordersClearedYesterday != null ? ' · ' + n0(p.ordersClearedYesterday) + ' yesterday' : '');
+}
+
+function progCard(b){
+  /* every order in a staging lane, by the age of its oldest tote */
+  const docs = {};
+  (b.lanes || []).forEach(l => { if(!l.totes) return; (l.orders || []).forEach(o => { const d = docs[o.doc]; if(!d || l.ageMin > d.ageMin) docs[o.doc] = { ageMin: l.ageMin, lane: l.bin, age: l.age }; }); });
+  const all = Object.values(docs), over = all.filter(d => d.ageMin >= OVER_MIN);
+  $('progU').textContent = n0(all.length - over.length);
+  $('progO').textContent = n0(over.length);
+  const old = all.sort((a, c) => c.ageMin - a.ageMin)[0];
+  $('progOld').textContent = old ? 'oldest ' + old.age + ' (' + old.lane + ')' : 'nothing staged';
+}
+
+function replCard(b){
+  const r = b.replen;
+  if(!r || !r.available){ $('replBody').innerHTML = '<div class="na">Not available: ' + esc((r && r.reason) || 'this build has no replen count') + '</div>'; return; }
+  const tot = r.open + r.complete, pct = tot ? Math.round(r.complete / tot * 100) : 0;
+  const C = 100, done = tot ? r.complete / tot * C : 0;
+  $('replBody').innerHTML = '<div class="rep"><svg width="130" height="130" viewBox="0 0 42 42">' +
+    '<circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--track)" stroke-width="7"/>' +
+    (tot ? '<circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--ok)" stroke-width="7" stroke-dasharray="' + done + ' ' + (C - done) + '" transform="rotate(-90 21 21)"/>' +
+           '<circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--amber)" stroke-width="7" stroke-dasharray="' + (C - done) + ' ' + done + '" stroke-dashoffset="' + (-done) + '" transform="rotate(-90 21 21)"/>' : '') +
+    '<text x="21" y="24" text-anchor="middle" font-size="9" font-weight="900" fill="var(--ink)">' + (tot ? pct + '%' : '-') + '</text></svg>' +
+    '<div class="rows"><div><span style="color:var(--amber)">&#9632;</span> Open<b>' + n0(r.open) + '</b></div>' +
+    '<div><span style="color:var(--ok)">&#9632;</span> Complete<b>' + n0(r.complete) + '</b></div></div></div>';
+}
+
+function lanesCard(b){
+  const lanes = b.lanes || [], hosp = b.hospital || [];
+  const s = b.summary || {};
+  $('lanesSub').textContent = n0(s.lanesUsed) + ' of ' + n0(s.lanesTotal) + ' in use';
+  const box = l => '<div class="ln ' + (l.hosp ? 'hosp ' : '') + (l.totes ? l.band : '') + '" data-bin="' + esc(l.bin) + '"><b>' + esc(l.bin) + '</b>' + (l.totes ? esc(l.age) : 'empty') + '</div>';
+  /* 10 to a row; the grid fills whatever rows that makes */
+  const rows = Math.ceil((lanes.length + hosp.length) / 10) + 1;
+  $('lanes').style.gridTemplateRows = 'repeat(' + rows + ', minmax(0,1fr))';
+  $('lanes').innerHTML = lanes.map(box).join('') + hosp.map(box).join('') +
+    '<div class="legend"><span><i style="background:var(--lnG)"></i>under yellow</span><span><i style="background:var(--lnY)"></i>aging</span><span><i style="background:var(--lnR)"></i>late</span><span><i style="background:var(--hosp)"></i>hospital</span><span style="margin-left:auto">Tap a lane for its orders</span></div>';
+}
+$('lanes').addEventListener('click', e => {
+  const t = e.target.closest('.ln[data-bin]'); if(!t || !BOARD) return;
+  e.stopPropagation();
+  const l = (BOARD.lanes || []).concat(BOARD.hospital || []).find(x => x.bin === t.dataset.bin); if(!l) return;
+  const pop = $('pop');
+  pop.innerHTML = '<h3>' + esc(l.bin) + (l.hosp ? ' (hospital)' : '') + '</h3>' +
+    (l.totes ? '<div class="row">' + l.totes + ' tote' + (l.totes === 1 ? '' : 's') + ' · oldest ' + esc(l.age) + (l.ready ? ' · ready to ship' : '') + '</div>' +
+      (l.orders || []).map(o => '<div class="row"><b>' + esc(o.doc) + '</b>' + (o.complete ? ' · complete' : o.openLines ? ' · ' + o.openLines + ' lines to pick' : '') + (o.loose ? ' · tote in ' + esc(String(o.loose).toLowerCase()) : '') + '</div>').join('')
+      : '<div class="row">Empty</div>') +
+    '<a href="/tv">Open the lane board &rsaquo;</a>';
+  const sr = $('stage').getBoundingClientRect(), sc = sr.width / 1920, r = t.getBoundingClientRect();
+  pop.style.left = Math.min(1500, (r.left - sr.left) / sc) + 'px';
+  pop.style.top = ((r.bottom - sr.top) / sc + 6) + 'px';
+  pop.classList.add('open');
+});
+
+function nextCard(b){
+  const rows = [];
+  const late = (b.thresholds || {}).redMin || 240;
+  (b.stuck || []).forEach(x => rows.push({ ageMin: x.ageMin, fix: true, html: '<td><span class="tag a">FIX</span></td><td><b>' + esc(x.lane) + '</b> ' + esc(x.doc) + ' · ' + esc(x.reasons.join(', ')) + '</td><td class="n">' + esc(x.age) + '</td>' }));
+  (b.clearNext || []).forEach(l => rows.push({ ageMin: l.ageMin, html: '<td><span class="tag ' + (l.band === 'late' ? 'x">LATE' : l.ready ? 'r">READY' : 'c">NEXT') + '</span></td><td><b>' + esc(l.bin) + '</b> ' + esc(l.orders.join(', ')) + ' · ' + esc(l.note) + '</td><td class="n">' + esc(l.age) + ' · ' + l.totes + ' totes</td>' }));
+  /* late lanes first, then fixes, then the rest oldest first */
+  rows.sort((a, c) => ((c.ageMin >= late && !c.fix) - (a.ageMin >= late && !a.fix)) || ((c.fix ? 1 : 0) - (a.fix ? 1 : 0)) || (c.ageMin - a.ageMin));
+  $('next').innerHTML = rows.length ? '<table>' + rows.slice(0, 7).map(r => '<tr>' + r.html + '</tr>').join('') + '</table>' +
+    (rows.length > 7 ? '<div class="sub">' + (rows.length - 7) + ' more on the ops view</div>' : '') : '<div class="na">Nothing to clear and nothing to fix.</div>';
+}
+
+function hourChart(el, hours, vals, nowH, color){
+  if(!hours.length || !vals.some(v => v)){ el.innerHTML = '<div class="na">Nothing this shift yet.</div>'; return; }
+  const W = 900, H = 270, base = 238, top = 22, bw = W / hours.length;
+  const best = Math.max.apply(null, vals.concat([1])), sc = (base - top) / best;
+  let s = '';
+  hours.forEach((h, i) => {
+    const v = vals[i] || 0, x = i * bw, cx = (x + bw / 2).toFixed(1), hh = v * sc, now = nowH != null && Math.floor(nowH) === h;
+    if(v){ s += '<rect x="' + (x + bw * .12).toFixed(1) + '" y="' + (base - hh).toFixed(1) + '" width="' + (bw * .76).toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="3" fill="' + color + '"' + (now ? ' opacity=".6"' : '') + '/>' +
+      '<text class="v" x="' + cx + '" y="' + (base - hh - 5).toFixed(1) + '" text-anchor="middle">' + v + '</text>'; }
+    const t = ((h % 24) + 24) % 24;
+    s += '<text class="' + (now ? 'now' : '') + '" x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle">' + ((t === 0 ? 12 : t > 12 ? t - 12 : t) + (t < 12 ? 'a' : 'p')) + '</text>';
+  });
+  el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + s + '</svg>';
+}
+
+function pickCards(b, pick){
+  const live = pick && pick.live, ps = (pick && pick.summary) || {};
+  const done = ps.picks != null ? ps.picks : (b.pace || {}).linesPickedToday;
+  const goal = +((b.pace || {}).pickGoal) || PICK_GOAL_DEFAULT;
+  $('pickN').textContent = n0(done);
+  $('pickG').textContent = '/ ' + n0(goal);
+  const pct = goal ? Math.min(100, done / goal * 100) : 0;
+  $('pickBar').style.width = pct.toFixed(0) + '%';
+  let proj = null;
+  if(live && live.end > live.start){ const el = Math.max(0.25, live.nowH - live.start), len = live.end - live.start; if(live.nowH < live.end) proj = Math.round(done / el * len); }
+  const onPace = proj == null ? done >= goal : proj >= goal;
+  $('pickFace').textContent = onPace ? '\u{1F642}' : '\u{1F610}';
+  $('pickBar').style.background = onPace ? 'var(--ok)' : 'var(--warn)';
+  $('pickS').textContent = Math.round(pct) + '%' + (proj != null ? ' · on pace for ' + n0(proj) : '') + (ps.pct != null ? ' · ' + ps.pct + '% of standard' : '') + (live ? ' · ' + live.label : '');
+  $('poP').textContent = n0(ps.pickers);
+  $('poR').textContent = ps.hours ? n0(ps.picks / Math.max(0.25, (live ? Math.max(0.25, live.nowH - live.start) : ps.hours / Math.max(1, ps.pickers)))) : '-';
+  $('poO').textContent = b.pickSide && b.pickSide.available ? n0(b.pickSide.open) : '-';
+  $('pickOpsSub').textContent = live ? live.label : '';
+  let hours = (pick && pick.series && pick.series.by === 'hour') ? pick.series.x.slice() : [];
+  if(!hours.length && live){ for(let h = Math.floor(live.start); h < Math.ceil(live.end); h++) hours.push(h % 24); }
+  if(!hours.length) hours = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+  const crew = (pick && pick.series && pick.series.crew) || [];
+  const vals = hours.map((h, i) => { const c = pick && pick.series && pick.series.by === 'hour' ? crew[i] : null; return c ? (c.picks || c.lines || 0) : 0; });
+  const nowH = live ? live.nowH : new Date().getHours() + new Date().getMinutes() / 60;
+  hourChart($('pickChart'), hours, vals, nowH, 'var(--ok)');
+  return { hours, nowH };
+}
+
+function packCard(pack, hrs){
+  const d = new Date(), today = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const hr = {}; let lines = 0, hoursActive = 0, packers = 0;
+  if(pack && pack.shifts) Object.values(pack.shifts).forEach(S => { if(S.day !== today) return; lines += S.lines || 0; hoursActive += S.hours || 0; packers += S.people || 0; for(const h in (S.hr || {})) hr[h] = (hr[h] || 0) + S.hr[h]; });
+  $('paP').textContent = pack ? n0(packers) : '-';
+  $('paR').textContent = hoursActive ? (lines / Math.max(0.25, hoursActive)).toFixed(1) : '-';
+  $('paL').textContent = pack ? n0(lines) : '-';
+  hourChart($('packChart'), hrs.hours, hrs.hours.map(h => hr[h] || 0), hrs.nowH, 'var(--blue)');
+}
+
+function monthsCard(m){
+  const ms = (m && m.months) || [];
+  if(!ms.length){ $('months').innerHTML = '<div class="na">' + esc((m && m.error) || 'No months on file yet.') + '</div>'; $('monthNow').innerHTML = ''; return; }
+  $('months').innerHTML = ms.slice(-6).map(x => {
+    const p = x.pct == null ? null : x.pct;
+    return '<div class="mo"><span>' + esc(String(x.label || x.key).split(' ')[0].slice(0, 3)) + '</span><span class="tr"><i class="' + (p >= 100 ? 'good' : '') + '" style="width:' + Math.min(100, p || 0) + '%"></i></span><span class="n">' + (p == null ? '-' : p + '%') + '</span></div>';
+  }).join('');
+  const cur = ms[ms.length - 1];
+  $('monthNow').innerHTML = '<div class="k">' + esc(cur.label || cur.key).toUpperCase() + ' SO FAR</div>' +
+    '<div class="big" style="font-size:46px;margin-top:6px">' + n0(cur.picks) + ' <small>picks</small></div>' +
+    '<div class="sub">' + (cur.days ? n0(cur.picks / cur.days) + ' a day over ' + cur.days + ' days' : '') + '</div>';
+}
+
+async function loadAll(){
+  const [b, st, pick, pack] = await Promise.all([get('/api/board'), get('/api/status'), get('/api/pickers?shift=live'), get('/api/packers?days=2')]);
+  feed(b, st);
+  if(!b) return;
+  BOARD = b;
+  shipCard(b); progCard(b); replCard(b); lanesCard(b); nextCard(b);
+  const hrs = pickCards(b, pick);
+  packCard(pack, hrs);
+}
+async function loadMonths(){ monthsCard(await get('/api/months?months=6')); }
+loadAll(); loadMonths();
+setInterval(loadAll, 60000); setInterval(loadMonths, 600000);
+let timer = null;
+try{ const es = new EventSource('/api/events'); es.addEventListener('data', () => { if(timer) clearTimeout(timer); timer = setTimeout(loadAll, 1500); }); }catch(e){}
+})();
+</script>
+</body>
+</html>

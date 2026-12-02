@@ -266,6 +266,43 @@ function computeTasks(rows, areaMapText, todayKey){
   return { areas: out, confirmed, open, pickRows, pickers, hours };
 }
 
+/* Warehouse task export -> replenishment, from the same rows the pick side
+   reads (Activity REPL). Open = no status yet; confirmed = status C with a
+   confirmation date of today. The SAP report "Confirmed replens"
+   (ARDENINCONFREP) counts every replen twice, so it is not used; "complete"
+   divides confirmed REPL tasks by `confirmedPerReplen` (default 2) for the
+   same reason, and the raw task count is kept beside it so the rule can be
+   checked against a real export. Open replens created before today are not
+   in this export (it is restricted to today's creation date). */
+function computeReplen(rows, todayKey, confirmedPerReplen){
+  const hIdx = headerIndex(rows, ['warehouse task'], 12);
+  if(hIdx < 0) throw new Error('no Warehouse Task header');
+  const H = norm(rows[hIdx]);
+  const find = makeFinder(H);
+  const cAct = find('activity'), cStat = find('warehouse task status');
+  const cDate = find('confirmation date'), cTime = find('confirmation time');
+  const derivedStatus = cStat < 0 && cDate >= 0;
+  if(cAct < 0 || (cStat < 0 && !derivedStatus)) throw new Error('missing Activity / Warehouse Task Status');
+  const per = Math.max(1, Number(confirmedPerReplen) || 2);
+  let open = 0, confirmedTasks = 0;
+  const hours = {};
+  for(let i = hIdx + 1; i < rows.length; i++){
+    const r = rows[i] || [];
+    if(String(r[cAct] == null ? '' : r[cAct]).trim().toUpperCase() !== 'REPL') continue;
+    const status = derivedStatus
+      ? (String(r[cDate] == null ? '' : r[cDate]).trim() ? 'C' : '')
+      : String(r[cStat] == null ? '' : r[cStat]).trim().toUpperCase();
+    if(status === 'C'){
+      if(cDate >= 0){ const d = parseExcelDate(r[cDate]); if(d && dayKey(d) !== todayKey) continue; }
+      confirmedTasks++;
+      if(cTime >= 0){ const ms = parseExcelTime(r[cTime]); if(ms){ const hk = Math.floor(ms / 3600000); hours[hk] = (hours[hk] || 0) + 1; } }
+    } else if(!status) open++;
+  }
+  const complete = Math.round(confirmedTasks / per);
+  Object.keys(hours).forEach(k => { hours[k] = Math.round(hours[k] / per * 10) / 10; });
+  return { open, complete, confirmedTasks, confirmedPerReplen: per, hours };
+}
+
 /* Warehouse task export -> one entry per person who confirmed a pick today,
    with the areas they picked from and the clock time of each confirmation.
    The clock times are what the active-time model in pickers.js works on. */
@@ -424,4 +461,4 @@ function pickerDiag(rows, todayKey){
   return out;
 }
 
-module.exports = { DEFAULT_TARGETS, parseTargets, targetFor, parseExcelDate, parseExcelTime, binZone, normCg, dayKey, headerIndex, makeFinder, computeLanes, computeOrders, computeTasks, computePickers, pickMarks, taskColumns, pickerDiag, classifyHeader, norm };
+module.exports = { DEFAULT_TARGETS, parseTargets, targetFor, parseExcelDate, parseExcelTime, binZone, normCg, dayKey, headerIndex, makeFinder, computeLanes, computeOrders, computeTasks, computeReplen, computePickers, pickMarks, taskColumns, pickerDiag, classifyHeader, norm };
