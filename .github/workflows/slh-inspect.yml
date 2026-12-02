@@ -15,15 +15,20 @@ jobs:
     steps:
       - uses: superfly/flyctl-actions/setup-flyctl@master
       - name: Config (env values hidden)
-        run: flyctl config show -a $APP | jq 'if .env then .env |= with_entries(.value="<hidden>") else . end'
+        run: |
+          flyctl config show -a $APP | jq 'if .env then .env |= with_entries(.value="<hidden>") else . end'
       - name: Machines (env values hidden)
-        run: flyctl machines list -a $APP --json | jq '[.[] | {id, state, region, image: .config.image, init: .config.init, env_keys: ((.config.env // {}) | keys), mounts: .config.mounts, services: [.config.services[]? | {internal_port, ports: [.ports[]?.port]}], checks: .config.checks, guest: .config.guest}]'
+        run: |
+          flyctl machines list -a $APP --json | jq '[.[] | {id, state, region, image: .config.image, init: .config.init, env_keys: ((.config.env // {}) | keys), mounts: .config.mounts, services: [.config.services[]? | {internal_port, ports: [.ports[]?.port]}], checks: .config.checks, guest: .config.guest}]'
       - name: Volumes
-        run: flyctl volumes list -a $APP
+        run: |
+          flyctl volumes list -a $APP
       - name: Secret names
-        run: flyctl secrets list -a $APP | awk '{print $1}'
+        run: |
+          flyctl secrets list -a $APP | awk '{print $1}'
       - name: Releases
-        run: flyctl releases -a $APP --image | head -8
+        run: |
+          flyctl releases -a $APP --image | head -8
       - name: Image layout and start command
         run: |
           IMG=$(flyctl machines list -a $APP --json | jq -r '.[0].config.image')
