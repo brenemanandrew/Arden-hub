@@ -1,6 +1,8 @@
 # Read-only look at the standalone staging-lane-health app, so a deploy there
 # can match its real setup. Prints names and shapes only, never values: this
 # repository is public and so are its Actions logs.
+# Needs repository secret FLY_SLH_TOKEN: a Fly deploy token for the
+# staging-lane-health app (the hub's FLY_API_TOKEN only covers arden-hub).
 name: Inspect staging-lane-health (read only)
 on:
   push:
@@ -10,7 +12,7 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      FLY_API_TOKEN: ${{ secrets.FLY_SLH_TOKEN }}
       APP: staging-lane-health
     steps:
       - uses: superfly/flyctl-actions/setup-flyctl@master
