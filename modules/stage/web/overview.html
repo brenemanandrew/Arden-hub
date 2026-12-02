@@ -96,19 +96,35 @@
   .mo .tr{ height:18px; background:var(--track); border-radius:9px; overflow:hidden; } .mo .tr i{ display:block; height:100%; background:var(--amber); }
   .mo .tr i.good{ background:var(--ok); } .mo .n{ text-align:right; color:var(--ink2); }
 
-  .ops{ display:grid; grid-template-columns:repeat(3,1fr) 14px repeat(3,1fr); gap:10px; margin-bottom:10px; }
+  /* Pick and Pack: a card each, side by side. On a screen in host view each
+     card is two halves - how the side is doing on the left, its people on
+     the right, sortable, scrolled with a finger or a wheel (no bar drawn).
+     A viewer sees the left half only, across the whole card: names stay
+     off a screen anybody can open. */
+  .duo{ grid-column:span 3; display:grid; grid-template-columns:1fr 1fr; gap:14px; min-width:0; min-height:0; }
+  .duo .c{ display:flex; flex-direction:column; }
+  .seg{ flex:1 1 auto; min-height:0; display:flex; gap:14px; }
+  .perf{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; }
+  .rpt{ display:none; flex:0 0 47%; min-width:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; border-left:1px solid var(--ring); padding-left:12px; cursor:default; }
+  .rpt::-webkit-scrollbar{ display:none; }
+  body.host .rpt{ display:block; }
+  .ops{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px; flex:0 0 auto; }
+  .ops .s{ background:var(--tile2); border-radius:8px; padding:8px 10px; min-width:0; } .ops .s b{ display:block; font-size:28px; line-height:1.1; font-variant-numeric:tabular-nums; }
+  .ops .s span{ font-size:11px; color:var(--mut); font-weight:800; letter-spacing:.05em; white-space:nowrap; }
   .ops .s.pk{ border-left:4px solid var(--pk); } .ops .s.pa{ border-left:4px solid var(--pa); }
-  .ops .s{ background:var(--tile2); border-radius:8px; padding:10px 12px; } .ops .s b{ display:block; font-size:30px; font-variant-numeric:tabular-nums; }
-  .ops .s span{ font-size:12px; color:var(--mut); font-weight:800; letter-spacing:.06em; }
-  .chart{ position:absolute; left:18px; right:18px; bottom:34px; top:138px; }
-  .chart .pk{ fill:var(--pk); } .chart .pa{ fill:var(--pa); }
-  .chart .zero{ stroke:var(--ring); stroke-width:2; } .chart .zero.now{ stroke:var(--ink); }
-  .kfoot{ position:absolute; left:18px; right:18px; bottom:9px; display:flex; gap:16px; align-items:center; font-size:12px; font-weight:700; color:var(--ink2); }
-  .kfoot i{ display:inline-block; width:12px; height:11px; border-radius:2px; vertical-align:-1px; margin-right:5px; }
-  .kfoot .note{ margin-left:auto; color:var(--ink); }
-  .c h2 .go + .go{ margin-left:8px; }
-  .chart svg{ width:100%; height:100%; display:block; }
+  .chart{ flex:1 1 auto; min-height:0; position:relative; }
+  .chart svg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
   .chart text{ font:800 13px "Segoe UI", system-ui, sans-serif; fill:var(--mut); } .chart text.now{ fill:var(--amber); } .chart text.v{ fill:var(--ink2); font-weight:700; }
+  .chart .pk{ fill:var(--pk); } .chart .pa{ fill:var(--pa); }
+  .kfoot{ flex:0 0 auto; font-size:12px; font-weight:700; color:var(--ink2); padding-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rpt table{ font-size:14px; table-layout:fixed; }
+  .rpt th{ position:sticky; top:0; background:var(--tile); z-index:1; text-align:left; font-size:11px; font-weight:800; letter-spacing:.02em; text-transform:uppercase; color:var(--mut);
+           padding:0 6px 6px; border-bottom:1px solid var(--ring); cursor:pointer; white-space:nowrap; user-select:none; }
+  .rpt th.n{ text-align:right; } .rpt th.on{ color:var(--amber); }
+  .rpt td{ padding:5px 6px; max-width:none; } .rpt td.n{ font-weight:700; font-variant-numeric:tabular-nums; }
+  .rpt td:first-child{ font-weight:800; overflow:hidden; text-overflow:ellipsis; }
+  .rpt th:first-child{ width:38%; }
+  .rpt td, .rpt th{ padding-left:4px; padding-right:4px; }
   .foot{ position:absolute; bottom:10px; left:18px; right:18px; font-size:12px; color:var(--mut); }
 
   /* lane popover */
@@ -195,16 +211,31 @@
     <div class="help"><b>Next up</b>What to clear next (oldest lanes first) and the exceptions someone has to go and fix, in one list. LATE is past the red line, FIX needs a person, READY can ship now. Opens the ops view.</div>
   </div>
 
-  <div class="c" data-go="/pickers" id="cOps" style="grid-column:span 3">
-    <h2>Pick and pack <span class="s" id="pickOpsSub"></span><span class="go">PICKER REPORT &rsaquo;</span><span class="go" data-href="/packers">PACKER REPORT &rsaquo;</span></h2>
-    <div class="ops">
-      <div class="s pk"><span>PICKERS ON</span><b id="poP">-</b></div><div class="s pk"><span>PICKS / HR</span><b id="poR">-</b></div><div class="s pk"><span>OPEN PICK TASKS</span><b id="poO">-</b></div>
-      <div></div>
-      <div class="s pa"><span>PACKERS ON</span><b id="paP">-</b></div><div class="s pa"><span>PACK LINES / HR</span><b id="paR">-</b></div><div class="s pa"><span>LINES PACKED</span><b id="paL">-</b></div>
+  <div class="duo">
+    <div class="c" data-go="/pickers" id="cPickOps">
+      <h2>Pick <span class="s" id="pickOpsSub"></span><span class="go">PICKER REPORT &rsaquo;</span></h2>
+      <div class="seg">
+        <div class="perf">
+          <div class="ops"><div class="s pk"><span>PICKERS ON</span><b id="poP">-</b></div><div class="s pk"><span>PICKS / HR</span><b id="poR">-</b></div><div class="s pk"><span>OPEN TASKS</span><b id="poO">-</b></div></div>
+          <div class="chart" id="pickChart"></div>
+          <div class="kfoot" id="pickNote">&nbsp;</div>
+        </div>
+        <div class="rpt" id="pickRpt"></div>
+      </div>
+      <div class="help"><b>Pick</b>Who is picking, the crew's rate and the open pick tasks, then pick lines in each hour of the shift, on the same scale as the pack chart beside it. In host view the pickers are listed on the right: tap a heading to sort, drag or wheel to scroll. Opens the picker report.</div>
     </div>
-    <div class="chart" id="kuChart"></div>
-    <div class="kfoot"><span><i style="background:var(--pk)"></i>pick lines, up</span><span><i style="background:var(--pa)"></i>pack lines, down</span><span class="note" id="kuNote"></span></div>
-    <div class="help"><b>Pick and pack</b>Who is on and how fast, then the shift hour by hour on one scale: pick lines up in amber, pack lines down in green. When the amber is taller than the green, pack is falling behind pick. Opens the picker report; the second button opens the packer report.</div>
+    <div class="c" data-go="/packers" id="cPackOps">
+      <h2>Pack <span class="s" id="packOpsSub"></span><span class="go">PACKER REPORT &rsaquo;</span></h2>
+      <div class="seg">
+        <div class="perf">
+          <div class="ops"><div class="s pa"><span>PACKERS ON</span><b id="paP">-</b></div><div class="s pa"><span>LINES / HR</span><b id="paR">-</b></div><div class="s pa"><span>LINES PACKED</span><b id="paL">-</b></div></div>
+          <div class="chart" id="packChart"></div>
+          <div class="kfoot" id="packNote">&nbsp;</div>
+        </div>
+        <div class="rpt" id="packRpt"></div>
+      </div>
+      <div class="help"><b>Pack</b>Packers today, lines an hour and lines packed, then lines packed in each hour, on the same scale as the pick chart beside it. In host view the packers are listed on the right: tap a heading to sort, drag or wheel to scroll. Opens the packer report.</div>
+    </div>
   </div>
   <div class="c" data-go="/months" id="cMonths">
     <h2>Monthly perf <span class="go">MONTHS &rsaquo;</span></h2>
@@ -244,7 +275,7 @@ tick(); setInterval(tick, 10000);
 /* cards open their page; the tutorial and lane taps do not */
 document.querySelectorAll('.c[data-go]').forEach(c => c.addEventListener('click', e => {
   if(document.body.classList.contains('tour')){ document.body.classList.remove('tour'); return; }
-  if(e.target.closest('.ln[data-bin]')) return;
+  if(e.target.closest('.ln[data-bin]') || e.target.closest('.rpt')) return;
   const alt = e.target.closest('[data-href]');
   location.href = alt ? alt.dataset.href : c.dataset.go;
 }));
@@ -364,27 +395,54 @@ function nextCard(b){
 }
 
 const hhmm = h => { const t = ((h % 24) + 24) % 24; return (t === 0 ? 12 : t > 12 ? t - 12 : t) + (t < 12 ? 'a' : 'p'); };
-/* One chart, the same as the front page's: pick lines up from the zero
-   line, pack lines down from it, on one scale, so a floor that is picking
-   faster than it packs has a different look from one that is draining. */
-function kuChart(el, hours, up, dn, nowH){
-  if(!hours.length || !(up.some(v => v) || dn.some(v => v))){ el.innerHTML = '<div class="na">Nothing this shift yet.</div>'; return; }
-  const PW = 1400, PH = 250, mid = 118, pad = 18, bw = PW / hours.length;
-  const best = Math.max.apply(null, up.concat(dn).map(v => v || 0).concat([1]));
-  const scale = (mid - pad - 16) / best;
+/* One side's lines in each hour of the shift. Pick and pack are drawn to
+   the same scale (`best` is the taller of the two), so the two charts can
+   be read against each other across the gap between the cards. Drawn at
+   the size the box really is, so the type is never stretched. */
+function hourBars(el, hours, vals, nowH, cls, best){
+  if(!hours.length || !vals.some(v => v)){ el.innerHTML = '<div class="na">Nothing this shift yet.</div>'; return; }
+  const W = Math.max(200, el.clientWidth), H = Math.max(90, el.clientHeight), base = H - 22, top = 20, bw = W / hours.length;
+  const sc = (base - top) / Math.max(1, best);
   let out = '';
   hours.forEach((h, i) => {
-    const u = up[i] || 0, d = dn[i] || 0, x = i * bw, now = nowH != null && Math.floor(nowH) === h;
-    const cx = (x + bw / 2).toFixed(1), x0 = (x + bw * .14).toFixed(1), w = (bw * .72).toFixed(1);
-    if(u){ const hh = u * scale; out += '<rect class="pk" x="' + x0 + '" y="' + (mid - hh).toFixed(1) + '" width="' + w + '" height="' + hh.toFixed(1) + '" rx="3"' + (now ? ' opacity=".6"' : '') + '></rect>' +
-      '<text class="v" x="' + cx + '" y="' + (mid - hh - 4).toFixed(1) + '" text-anchor="middle">' + u + '</text>'; }
-    if(d){ const hh = d * scale; out += '<rect class="pa" x="' + x0 + '" y="' + (mid + 3) + '" width="' + w + '" height="' + hh.toFixed(1) + '" rx="3"' + (now ? ' opacity=".6"' : '') + '></rect>' +
-      '<text class="v" x="' + cx + '" y="' + (mid + 3 + hh + 14).toFixed(1) + '" text-anchor="middle">' + d + '</text>'; }
-    out += '<line class="zero' + (now ? ' now' : '') + '" x1="' + x0 + '" x2="' + (x + bw * .86).toFixed(1) + '" y1="' + mid + '" y2="' + mid + '"></line>';
-    out += '<text class="' + (now ? 'now' : '') + '" x="' + cx + '" y="' + (PH - 3) + '" text-anchor="middle">' + hhmm(h) + '</text>';
+    const v = vals[i] || 0, x = i * bw, cx = (x + bw / 2).toFixed(1), hh = v * sc, now = nowH != null && Math.floor(nowH) === h;
+    if(v) out += '<rect class="' + cls + '" x="' + (x + bw * .14).toFixed(1) + '" y="' + (base - hh).toFixed(1) + '" width="' + (bw * .72).toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="3"' + (now ? ' opacity=".6"' : '') + '></rect>' +
+      '<text class="v" x="' + cx + '" y="' + (base - hh - 4).toFixed(1) + '" text-anchor="middle">' + v + '</text>';
+    out += '<text class="' + (now ? 'now' : '') + '" x="' + cx + '" y="' + (H - 4) + '" text-anchor="middle">' + hhmm(h) + '</text>';
   });
-  el.innerHTML = '<svg viewBox="0 0 ' + PW + ' ' + PH + '" preserveAspectRatio="none">' + out + '</svg>';
+  el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '">' + out + '</svg>';
 }
+
+/* The people on one side, for a screen in host view. A heading sorts by its
+   column, a second tap turns it round; the choice holds across refreshes. */
+const TABLES = {
+  pick: { el: 'pickRpt', rows: [], sort: 'n', dir: -1, cols: [['who', 'Picker'], ['n', 'Picks', 1], ['rate', '/ hr', 1], ['pct', '% std', 1], ['hours', 'Act h', 1]] },
+  pack: { el: 'packRpt', rows: [], sort: 'n', dir: -1, cols: [['who', 'Packer'], ['n', 'Lines', 1], ['rate', '/ hr', 1], ['cartons', 'Ctns', 1], ['bench', 'Bench']] }
+};
+const pctInk = p => p == null ? 'inherit' : p >= 100 ? 'var(--ok)' : p >= 85 ? 'var(--warn)' : 'var(--crit)';
+function drawTable(key){
+  const T = TABLES[key], el = $(T.el);
+  if(!document.body.classList.contains('host')){ el.innerHTML = ''; return; }
+  if(!T.rows.length){ el.innerHTML = '<div class="na">Nobody yet this shift.</div>'; return; }
+  const k = T.sort, text = k === 'who' || k === 'bench';
+  const rows = T.rows.slice().sort((a, b) => text ? T.dir * String(a[k] || '').localeCompare(String(b[k] || '')) : T.dir * ((a[k] == null ? -1e9 : a[k]) - (b[k] == null ? -1e9 : b[k])));
+  const keep = el.scrollTop;
+  const cell = (r, c) => { const v = r[c[0]];
+    if(c[0] === 'pct') return '<td class="n" style="color:' + pctInk(v) + '">' + (v == null ? '-' : v + '%') + '</td>';
+    if(c[0] === 'rate' || c[0] === 'hours') return '<td class="n">' + (v == null ? '-' : (Math.round(v * 10) / 10)) + '</td>';
+    return '<td' + (c[2] ? ' class="n"' : '') + '>' + (v == null ? '-' : c[2] ? n0(v) : esc(v)) + '</td>'; };
+  el.innerHTML = '<table><thead><tr>' + T.cols.map(c => '<th data-k="' + c[0] + '" class="' + (c[2] ? 'n' : '') + (c[0] === k ? ' on' : '') + '">' + c[1] + (c[0] === k ? (T.dir < 0 ? ' &#9662;' : ' &#9652;') : '') + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + T.cols.map(c => cell(r, c)).join('') + '</tr>').join('') + '</tbody></table>';
+  el.scrollTop = keep;
+}
+for(const key of ['pick', 'pack']) $(TABLES[key].el).addEventListener('click', e => {
+  /* a tap in the list is for the list: sorting redraws it, and the card must not take the tap as "open the report" */
+  e.stopPropagation();
+  const th = e.target.closest('th[data-k]'); if(!th) return;
+  const T = TABLES[key], k = th.dataset.k;
+  if(T.sort === k) T.dir = -T.dir; else { T.sort = k; T.dir = (k === 'who' || k === 'bench') ? 1 : -1; }
+  drawTable(key);
+});
 
 function pickCards(b, pick){
   const live = pick && pick.live, ps = (pick && pick.summary) || {};
@@ -421,6 +479,7 @@ function pickCards(b, pick){
   const vals = hours.map((h, i) => { const c = pick && pick.series && pick.series.by === 'hour' ? crew[i] : null; return c ? (c.lines || c.picks || 0) : 0; });
   const nowH = live ? live.nowH : new Date().getHours() + new Date().getMinutes() / 60;
   $('pickOpsSub').textContent = (live ? live.label : 'today') + ' · lines an hour';
+  TABLES.pick.rows = ((pick && pick.people) || []).map(p => ({ who: p.who, n: p.total, rate: p.rate, pct: p.pct, hours: p.activeHours }));
   return { hours, nowH, pick: vals };
 }
 
@@ -432,10 +491,22 @@ function packCard(pack, hrs){
   $('paR').textContent = hoursActive ? (lines / Math.max(0.25, hoursActive)).toFixed(1) : '-';
   $('paL').textContent = pack ? n0(lines) : '-';
   const av = hrs.hours.map(h => hr[h] || 0);
-  kuChart($('kuChart'), hrs.hours, hrs.pick, av, hrs.nowH);
+  const best = Math.max.apply(null, hrs.pick.concat(av).map(v => v || 0).concat([1]));
+  hourBars($('pickChart'), hrs.hours, hrs.pick, hrs.nowH, 'pk', best);
+  hourBars($('packChart'), hrs.hours, av, hrs.nowH, 'pa', best);
+  $('packOpsSub').textContent = 'today · lines an hour';
   /* the last full hour, both sides, so "are we keeping up" has a number */
   const full = hrs.hours.filter(h => hrs.nowH == null || h < Math.floor(hrs.nowH)), lh = full.length ? full[full.length - 1] : null, li = hrs.hours.indexOf(lh);
-  $('kuNote').textContent = lh != null && li >= 0 ? 'last full hour ' + hhmm(lh) + ': ' + n0(hrs.pick[li]) + ' picked · ' + n0(av[li]) + ' packed' : '';
+  $('pickNote').textContent = lh != null && li >= 0 ? 'last full hour ' + hhmm(lh) + ': ' + n0(hrs.pick[li]) + ' picked' : '';
+  $('packNote').textContent = lh != null && li >= 0 ? 'last full hour ' + hhmm(lh) + ': ' + n0(av[li]) + ' packed' : '';
+  /* the packers today, every shift of today together */
+  const P = {};
+  if(pack && pack.shifts) Object.values(pack.shifts).forEach(S => { if(S.day !== today) return;
+    for(const who in (S.packers || {})){ const x = S.packers[who], r = P[who] || (P[who] = { who, n: 0, hours: 0, cartons: 0, b: {} });
+      r.n += x.lines || 0; r.hours += x.hours || 0; r.cartons += x.cartons || 0; for(const k in (x.benches || {})) r.b[k] = (r.b[k] || 0) + x.benches[k]; } });
+  TABLES.pack.rows = Object.values(P).map(r => ({ who: r.who, n: r.n, rate: r.hours > 0 ? r.n / r.hours : null, cartons: r.cartons,
+    bench: Object.keys(r.b).sort((x, y) => r.b[y] - r.b[x])[0] || '' }));
+  drawTable('pick'); drawTable('pack');
 }
 
 function monthsCard(m){
@@ -454,6 +525,8 @@ function monthsCard(m){
 async function loadAll(){
   const [b, st, pick, pack, rep] = await Promise.all([get('/api/board'), get('/api/status'), get('/api/pickers?shift=live'), get('/api/packers?days=2&lite=1'), get('/api/replen')]);
   feed(b, st);
+  /* host view: this screen is the host PC, or the copy with the host code entered */
+  document.body.classList.toggle('host', !!(st && st.server && st.server.hostView));
   if(!b) return;
   BOARD = b;
   shipCard(b); progCard(b); replCard(b, rep); lanesCard(b); nextCard(b);
