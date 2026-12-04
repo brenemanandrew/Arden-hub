@@ -1559,8 +1559,8 @@ Sub WalkInventory(el, fields, labs, depth)
     nm = "" : nm = c.Name : Err.Clear
     If depth = 0 Then InvSeen = InvSeen + 1
     If kind = "GuiCTextField" Or kind = "GuiTextField" Or kind = "GuiLabel" Then
-      If kind = "GuiLabel" Or InStr(nm, "%-TEXT") > 0 Or Left(nm, 2) = "%_" Or Left(nm, 2) = "%C" Then
-        tx = "" : tx = c.Text : Err.Clear
+      tx = "" : tx = c.Text : Err.Clear
+      If kind = "GuiLabel" Or Left(nm, 1) = "%" Or Not LooksLikeValue(tx) Then
         tp = 0 : tp = c.Top : Err.Clear
         lf = 0 : lf = c.Left : Err.Clear
         If Trim(tx & "") <> "" Then labs.Add labs.Count, Array(Trim(tx & ""), tp, lf, ParamOf(nm))
@@ -1572,6 +1572,23 @@ Sub WalkInventory(el, fields, labs, depth)
   Next
   Err.Clear
 End Sub
+' An input on a selection screen holds nothing, a date, a time or a name.
+' Words with letters in them on a text box ("to", "Confirmation Time") are
+' the screen's own labels drawn as boxes (4 Dec 2026: TO_CODT, %F003089_0200).
+Function LooksLikeValue(t)
+  Dim re
+  t = Trim(t & "")
+  If t = "" Then LooksLikeValue = True : Exit Function
+  Set re = New RegExp
+  re.Pattern = "^[0-9/.:\- ]+$"
+  LooksLikeValue = re.Test(t)
+End Function
+Function IsTimeText(t)
+  Dim re
+  Set re = New RegExp
+  re.Pattern = "^\d{1,2}:\d{2}(:\d{2})?$"
+  IsTimeText = re.Test(Trim(t & ""))
+End Function
 Function LabelFor(fld, nm, labs)
   On Error Resume Next
   Dim k, a, base, alt, best, bestGap, tp, lf, gap
@@ -1588,7 +1605,7 @@ Function LabelFor(fld, nm, labs)
   best = "" : bestGap = 100000
   For Each k In labs.Keys
     a = labs(k)
-    If Abs(a(1) - tp) <= 6 And a(2) < lf Then
+    If Abs(a(1) - tp) <= 6 And a(2) < lf And LCase(a(0)) <> "to" Then   ' "to" between the boxes is not the row's name
       gap = lf - a(2)
       If gap < bestGap Then bestGap = gap : best = a(0)
     End If
@@ -1597,7 +1614,7 @@ Function LabelFor(fld, nm, labs)
 End Function
 Function FindConfirmFields(ByRef fFrom, ByRef fTo, ByRef tFrom, ByRef tTo, ByRef inv)
   On Error Resume Next
-  Dim fields, labs, k, c, lab, up, isConf, isTime, isTo
+  Dim fields, labs, k, c, lab, up, isConf, isTime, isTo, tx
   FindConfirmFields = False
   Set fFrom = Nothing : Set fTo = Nothing : Set tFrom = Nothing : Set tTo = Nothing
   inv = ""
@@ -1615,7 +1632,7 @@ Function FindConfirmFields(ByRef fFrom, ByRef fTo, ByRef tFrom, ByRef tTo, ByRef
   Err.Clear
   ' Names this field is likely to have, tried directly: a walk that sees
   ' nothing still leaves these to find.
-  guess = Array("P_CODTFR", "P_CODTTO", "P_CFDTFR", "P_CFDTTO", "P_CONFR", "P_CONTO", "P_CDTCFR", "P_CDTCTO", _
+  guess = Array("P_CODFR", "P_CODTO", "P_COTFR", "P_COTTO", "P_CODTFR", "P_CODTTO", "P_CFDTFR", "P_CFDTTO", "P_CONFR", "P_CONTO", "P_CDTCFR", "P_CDTCTO", _
                 "P_COTMFR", "P_COTMTO", "P_CFTMFR", "P_CFTMTO", "S_CODAT-LOW", "S_CODAT-HIGH", "S_CONFD-LOW", "S_CONFD-HIGH")
   For gi = 0 To UBound(guess)
     If Not fields.Exists(guess(gi)) Then
@@ -1632,9 +1649,16 @@ Function FindConfirmFields(ByRef fFrom, ByRef fTo, ByRef tFrom, ByRef tTo, ByRef
     If WtConfFrom <> "" Or WtConfTo <> "" Then
       If UCase(WtConfFrom) = up Then Set fFrom = c
       If UCase(WtConfTo) = up Then Set fTo = c
-    ElseIf InStr(up, "P_CDT") = 0 And InStr(up, "P_CTM") = 0 Then
-      isConf = InStr(LCase(lab), "confirm") > 0 Or InStr(up, "CODT") > 0 Or InStr(up, "CONF") > 0 Or InStr(up, "CFDT") > 0 Or InStr(up, "CNF") > 0
-      isTime = InStr(LCase(lab), "time") > 0 Or InStr(up, "TM") > 0 Or InStr(up, "TIM") > 0
+    ElseIf InStr(up, "P_CDT") = 0 And InStr(up, "P_CTM") = 0 And InStr(up, "P_CTT") = 0 And Left(up, 1) <> "%" _
+           And InStr(up, "CONFBY") = 0 And InStr(LCase(lab), " by") = 0 Then
+      ' 4 Dec 2026, on the host: "Confirmed by" (S_CONFBY) is the user who
+      ' confirmed, and the dates went into it. The row wanted is labelled
+      ' "Confirmation Time" and carries a date box and a time box at each
+      ' end (the time boxes are P_COTFR / P_COTTO), so the label cannot say
+      ' which is which: a box showing 00:00:00 is a time, an empty one a date.
+      isConf = InStr(LCase(lab), "confirm") > 0 Or InStr(up, "CODT") > 0 Or InStr(up, "P_COD") > 0 Or InStr(up, "P_COT") > 0 Or InStr(up, "CFDT") > 0 Or InStr(up, "CONFD") > 0
+      tx = "" : tx = c.Text : Err.Clear
+      isTime = IsTimeText(tx) Or InStr(up, "P_COT") > 0 Or InStr(up, "TM") > 0 Or InStr(up, "TIM") > 0
       isTo = Right(up, 2) = "TO" Or Right(up, 5) = "-HIGH"
       If isConf Then
         If isTime Then
@@ -1692,7 +1716,9 @@ Function RunWhTaskConfirmed()
   If Not opened Then Warn "WTC: the task selection screen did not open; no confirmed-today export this cycle" : Exit Function
   wiped = ClearSelection("wnd[1]/usr")
   If wiped <> "" Then Info "WTC: cleared what was left on the selection screen: " & wiped
-  If Not FindConfirmFields(fF, fT, tF, tT, inv) Then
+  Dim foundConf : foundConf = FindConfirmFields(fF, fT, tF, tT, inv)
+  Info "WTC: inputs on the screen: " & inv
+  If Not foundConf Then
     Warn "WTC: found no confirmation-date field on the task selection screen, so nothing was exported. Fields on the screen: " & inv & ". Send this line, or name the fields in Settings (pull.wtConfFrom / pull.wtConfTo)."
     Press "wnd[1]/tbar[0]/btn[12]"
     DismissPopups
@@ -1703,6 +1729,8 @@ Function RunWhTaskConfirmed()
   SetText "wnd[1]/usr/ctxtP_CDTTO", SapDate(Date)
   If Exists("wnd[1]/usr/ctxtP_CTMFR") Then SetText "wnd[1]/usr/ctxtP_CTMFR", "00:00:00"
   SetTimeField "wnd[1]/usr/ctxtP_CTMTO", "23:59:59", "24:00:00"
+  ' this screen names its creation times P_CTTFR / P_CTTTO (host log, 4 Dec 2026); a to-time left at 00:00:00 could end the window at midnight
+  If Exists("wnd[1]/usr/ctxtP_CTTTO") Then SetTimeField "wnd[1]/usr/ctxtP_CTTTO", "23:59:59", "24:00:00"
   d0 = SapDate(Date)
   fF.Text = d0 : Err.Clear
   If Not fT Is Nothing Then fT.Text = d0 : Err.Clear
