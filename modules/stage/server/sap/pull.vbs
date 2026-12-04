@@ -675,6 +675,19 @@ Sub WalkClear(el, ByRef cleared, ByRef n, depth)
   Next
   Err.Clear
 End Sub
+' One child of a GUI container. SAP's collection wants a Long for its index:
+' a plain VBScript loop counter is an Integer, which it can refuse, and
+' under On Error Resume Next that refusal is silent - the walk sees nothing
+' and says "nothing else is filled in" (found 4 Dec 2026, when the
+' confirmed-today scan came back empty on a screen that has fields).
+Function Kid(kids, i)
+  On Error Resume Next
+  Set Kid = Nothing
+  Set Kid = kids.Item(CLng(i))
+  If Err.Number <> 0 Then Err.Clear : Set Kid = kids.ElementAt(CLng(i))
+  If Err.Number <> 0 Then Err.Clear : Set Kid = kids.Item(i)
+  Err.Clear
+End Function
 Function ScreenFilters(rootId)
   On Error Resume Next
   Dim root, out, n
@@ -698,7 +711,8 @@ Sub WalkFilters(el, ByRef out, ByRef n, depth)
   kCount = 0 : kCount = kids.Count
   If Err.Number <> 0 Then Err.Clear : Exit Sub
   For i = 0 To kCount - 1
-    Set c = kids.Item(i) : Err.Clear
+    Set c = Kid(kids, i)
+    If c Is Nothing Then Exit For
     kind = "" : kind = c.Type : Err.Clear
     If kind = "GuiCTextField" Or kind = "GuiTextField" Or kind = "GuiComboBox" Then
       t = "" : t = c.Text : Err.Clear
@@ -1528,13 +1542,22 @@ Sub WalkInventory(el, fields, labs, depth)
   Dim kids, i, c, kind, nm, kCount, tx, tp, lf
   If depth > 6 Then Exit Sub
   Set kids = el.Children
-  If Err.Number <> 0 Then Err.Clear : Exit Sub
+  If Err.Number <> 0 Then
+    If depth = 0 Then InvNote = "could not list the screen: " & Err.Description
+    Err.Clear : Exit Sub
+  End If
   kCount = 0 : kCount = kids.Count
-  If Err.Number <> 0 Then Err.Clear : Exit Sub
+  If Err.Number <> 0 Then
+    If depth = 0 Then InvNote = "could not count the screen: " & Err.Description
+    Err.Clear : Exit Sub
+  End If
+  If depth = 0 Then InvNote = kCount & " item(s) on the screen"
   For i = 0 To kCount - 1
-    Set c = kids.Item(i) : Err.Clear
+    Set c = Kid(kids, i)
+    If c Is Nothing Then Exit For
     kind = "" : kind = c.Type : Err.Clear
     nm = "" : nm = c.Name : Err.Clear
+    If depth = 0 Then InvSeen = InvSeen + 1
     If kind = "GuiCTextField" Or kind = "GuiTextField" Or kind = "GuiLabel" Then
       If kind = "GuiLabel" Or InStr(nm, "%-TEXT") > 0 Or Left(nm, 2) = "%_" Or Left(nm, 2) = "%C" Then
         tx = "" : tx = c.Text : Err.Clear
@@ -1580,8 +1603,26 @@ Function FindConfirmFields(ByRef fFrom, ByRef fTo, ByRef tFrom, ByRef tTo, ByRef
   inv = ""
   Set fields = CreateObject("Scripting.Dictionary")
   Set labs = CreateObject("Scripting.Dictionary")
-  WalkInventory session.findById("wnd[1]/usr"), fields, labs, 0
+  Dim root, guess, gi, gid
+  InvSeen = 0 : InvNote = ""
+  Set root = Nothing
+  Set root = session.findById("wnd[1]/usr")
+  If Err.Number <> 0 Or root Is Nothing Then
+    InvNote = "wnd[1]/usr not found: " & Err.Description : Err.Clear
+  Else
+    WalkInventory root, fields, labs, 0
+  End If
   Err.Clear
+  ' Names this field is likely to have, tried directly: a walk that sees
+  ' nothing still leaves these to find.
+  guess = Array("P_CODTFR", "P_CODTTO", "P_CFDTFR", "P_CFDTTO", "P_CONFR", "P_CONTO", "P_CDTCFR", "P_CDTCTO", _
+                "P_COTMFR", "P_COTMTO", "P_CFTMFR", "P_CFTMTO", "S_CODAT-LOW", "S_CODAT-HIGH", "S_CONFD-LOW", "S_CONFD-HIGH")
+  For gi = 0 To UBound(guess)
+    If Not fields.Exists(guess(gi)) Then
+      gid = "wnd[1]/usr/ctxt" & guess(gi)
+      If Exists(gid) Then fields.Add guess(gi), session.findById(gid) : Err.Clear
+    End If
+  Next
   For Each k In fields.Keys
     Set c = fields(k)
     lab = LabelFor(c, k, labs)
@@ -1613,8 +1654,10 @@ Function FindConfirmFields(ByRef fFrom, ByRef fTo, ByRef tFrom, ByRef tTo, ByRef
     End If
   Next
   Err.Clear
+  If inv = "" Then inv = "(none read; " & InvNote & ", " & InvSeen & " looked at)"
   FindConfirmFields = Not (fFrom Is Nothing)
 End Function
+Dim InvSeen, InvNote
 Function IIf(cond, a, b)
   If cond Then IIf = a Else IIf = b
 End Function
