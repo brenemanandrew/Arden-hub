@@ -20,32 +20,31 @@
     try{ localStorage.setItem(KEY, dark ? 'light' : 'dark'); }catch(e){}
     apply();
   }
-  /* The bar, the same on every page. Left to right: the tools that act on
-     this screen (theme, then reset layout, then whatever the page adds), a
-     gap, and four places to go. Eight flat links used to sit here and
-     wrapped to a second line on anything narrower than a wall; four items,
-     two of them menus, do not. The menus open on hover for a mouse and on a
-     tap for a finger. */
+  /* The bar, the same on every page, drawn the way the front page first drew
+     it (Andrew, 4 Dec 2026: "aligned with how the new front page top bar
+     was, across the board"): 64px of black over an amber line; logo, title,
+     the page's name and the feed on the left; on the right who is watching,
+     square buttons - is it live, home, light or dark, help, full screen, the
+     menu - and the clock. Every place to go, and whatever this page adds for
+     itself, is in the menu. */
   /* the icons: one line each, 24-unit box, drawn in the current colour */
   const I = {
     home: '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>',
-    views: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.2"/></svg>',
-    review: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2.2"/></svg>',
     help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1 .9-1 1.7v.4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>',
-    admin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg>',
-    tour: '<svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M12 5h6.5l2 2.5-2 2.5H12z"/><path d="M12 12H6l-2 2.5L6 17h6z"/></svg>',
+    menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+    user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/></svg>',
     full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>',
     unfull: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/></svg>'
   };
   const NAV = [
-    { href: '/', label: 'Home', key: 'home' },
-    { label: 'Views', key: 'views', items: [
+    { label: 'Views', items: [
+      ['/', 'Front page', 'home', 'everything on one screen'],
       ['/tv', 'Floor TV', 'tv', 'every lane, what to clear next, what is stuck'],
       ['/ops', 'Ops view', 'ops', 'pace against goal, cleared per hour, stuck orders'],
       ['/board', 'Classic board', 'board', 'the old board, kept as it was'],
       ['/summary', 'Summary', 'summary', 'three numbers, pick against pack, and a live view of each side'],
       ['/quad', 'Wall panel', 'quad', 'four views on one screen', 'host'] ] },
-    { label: 'Review data', key: 'review', items: [
+    { label: 'Review data', items: [
       ['/pickers', 'Picker performance', 'pickers', 'this shift, today, or a range, against standard'],
       ['/packers', 'Packer performance', 'packers', 'lines per packer, lines an hour, work arriving at each bench'],
       ['/replen', 'Replen report', 'replen', 'who is replenishing, how fast, against the standard'],
@@ -53,66 +52,55 @@
       ['/packers/people', 'People: packers', 'packpeople', 'every packer over a week, a month, a year'],
       ['/months', 'Months', 'months', 'the year a month at a time'],
       ['/data', 'Get the data', 'data', 'exports, reports and live links, as files'] ] },
-    { href: '/help', label: 'Help', key: 'help' },
-    { href: '/admin', label: 'Settings', key: 'admin' }
+    { label: '', items: [
+      ['/help', 'Help', 'help', 'what every number means, and what to do when something stops'],
+      ['/admin', 'Settings', 'admin', 'the pull, goals and standards, the host PC'] ] }
   ];
   function renderBar(bar){
     const d = bar.dataset, page = d.page || '';
-    const tools = (d.tools || '').split(',').map(s => s.trim()).filter(Boolean);
+    const tools = (d.tools || '').split(',').map(x => x.trim()).filter(Boolean);
     const pageTools = [];
+    if(tools.indexOf('reset') >= 0) pageTools.push('<button id="resetLayout" title="Put every module back where it started and bring docked ones back">Reset layout<small>every module back where it started</small></button>');
     if(tools.indexOf('layout') >= 0) pageTools.push('<button id="layoutBtn">Layout: LINE</button>');
     if(tools.indexOf('mode') >= 0) pageTools.push('<button id="modeBtn">Showing: TOTE #</button>');
     if('settings' in d) pageTools.push('<a href="#" id="openSettings">Settings for this screen<small>thresholds, goals, layout</small></a>');
-    const nav = NAV.map(n => {
-      if(n.items){
-        const here = n.items.some(i => i[2] === page);
-        return '<div class="dd' + (here ? ' on' : '') + '"><a href="#" class="ddt ib" role="button" aria-haspopup="true" aria-expanded="false" title="' + n.label + '">' + I[n.key] + '<span>' + n.label + '</span><i>&#9662;</i></a>' +
-          '<div class="menu">' + n.items.map(i =>
-            '<a href="' + i[0] + '"' + (i[2] === page ? ' class="on"' : '') + (i[4] === 'host' ? ' data-host-only' : '') + '>' + i[1] + '<small>' + i[3] + '</small></a>').join('') +
-          '</div></div>';
-      }
-      return '<a href="' + n.href + '" class="ib' + (page === n.key ? ' on' : '') + '" title="' + n.label + '">' + I[n.key] + '<span>' + n.label + '</span></a>';
-    }).join('') +
-    /* the guided tour of this page (tour.js), again whenever it is wanted */
-    '<button class="ib" id="tourBtn" title="Show me around this page" aria-label="Show me around this page">' + I.tour + '<span>Tour</span></button>' +
-    /* full screen, the same on every page; a TV asks for it by itself (kiosk.js) */
-    '<button class="ib" id="fsBtn" title="Full screen" aria-label="Full screen">' + I.full + '<span>Full screen</span></button>';
+    const menu = (pageTools.length ? '<div class="mh">This screen</div>' + pageTools.join('') + '<hr>' : '') +
+      NAV.map(g => (g.label ? '<div class="mh">' + g.label + '</div>' : '') + g.items.map(i =>
+        '<a href="' + i[0] + '"' + (i[2] === page ? ' class="on"' : '') + (i[4] === 'host' ? ' data-host-only' : '') + '>' + i[1] + '<small>' + i[3] + '</small></a>').join('')).join('<hr>');
     bar.innerHTML =
       '<a href="/" class="logo-link" title="Home"><img class="logo" src="/web/logo.png" alt="Hubbell"></a>' +
       '<div class="title" id="title">ARDEN DC <b>DASHBOARD</b></div>' +
-      '<span class="mode" id="modePill"></span>' +
       '<div class="sub" id="zoneName">' + (d.sub || '') + '</div>' +
+      ('feed' in d ? '<div class="feed" id="feed"><span class="d"></span><span id="feedText">connecting</span></div>' : '') +
       ('key' in d ? '<div id="key"></div>' : '') +
       '<div class="grow"></div>' +
-      ('feed' in d ? '<div class="feed" id="feed"><span class="d"></span><span id="feedText">connecting</span></div>' : '') +
-      '<div class="tools">' +
+      /* who is looking: the host PC or the PIN viewer, and how many screens */
+      '<div class="viewer" id="viewerPill" title="Who is looking at this board"><div class="av">' + I.user + '</div><div class="vt"><span id="vName">' + (document.body.classList.contains('cloud') ? 'PIN viewer' : 'Host PC') + '</span><small id="vSub">VIEWER</small></div></div>' +
+      '<div class="ibs">' +
         /* the live circle: is the board current. Green, amber or red, with
            the reason on hover; a click goes to Settings, where the pull is */
-        '<a class="live" id="liveDot" href="/admin" title="Checking the service" aria-label="Service status"><span class="d"></span></a>' +
-        '<button class="btn bulb" id="themeBtn" aria-label="Toggle light or dark mode">' + BULB + '</button>' +
-        (tools.indexOf('reset') >= 0 ? '<button class="btn bartool" id="resetLayout" title="Put every module back where it started and bring docked ones back">Reset layout</button>' : '') +
-        /* what a page adds for itself - layout, what the lanes show, its own
-           thresholds - folds into one menu rather than three more buttons;
-           with those loose, the Ops bar wrapped to two lines on a laptop */
-        (pageTools.length ? '<div class="dd tool"><a href="#" class="btn bartool ddt" role="button" aria-haspopup="true" aria-expanded="false">This screen<i>&#9662;</i></a><div class="menu">' + pageTools.join('') + '</div></div>' : '') +
+        '<a class="ib live" id="liveDot" href="/admin" title="Checking the service" aria-label="Service status"><span class="d"></span></a>' +
+        '<a class="ib' + (page === 'home' ? ' on' : '') + '" id="homeBtn" href="/" title="Home" aria-label="Home">' + I.home + '</a>' +
+        '<button class="ib bulb" id="themeBtn" aria-label="Toggle light or dark mode">' + BULB + '</button>' +
+        /* the guided tour of this page (tour.js), again whenever it is wanted */
+        '<button class="ib" id="tourBtn" title="What is on this page" aria-label="What is on this page">' + I.help + '</button>' +
+        /* full screen, the same on every page; a TV asks for it by itself (kiosk.js) */
+        '<button class="ib" id="fsBtn" title="Full screen" aria-label="Full screen">' + I.full + '</button>' +
+        '<div class="dd menu-dd"><button class="ib ddt" id="menuBtn" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false">' + I.menu + '</button><div class="menu">' + menu + '</div></div>' +
       '</div>' +
-      '<div class="gap"></div>' +
-      '<nav>' + nav + '</nav>' +
-      ('clock' in d ? '<div class="clock" id="clock"></div>' : '');
-    /* a tap opens a menu and holds it; a tap anywhere else, or Escape, lets go */
-    bar.querySelectorAll('.dd > .ddt').forEach(t => {
-      t.addEventListener('click', e => {
-        e.preventDefault();
-        const dd = t.parentNode, open = dd.classList.contains('open');
-        bar.querySelectorAll('.dd.open').forEach(o => { o.classList.remove('open'); o.querySelector('.ddt').setAttribute('aria-expanded', 'false'); });
-        if(!open){ dd.classList.add('open'); t.setAttribute('aria-expanded', 'true'); }
-      });
-    });
-    document.addEventListener('click', e => { if(!e.target.closest('.bar .dd')) bar.querySelectorAll('.dd.open').forEach(o => o.classList.remove('open')); });
+      '<div class="clock" id="clock"></div>';
+    /* a tap opens the menu and holds it; a tap anywhere else, Escape, or a
+       choice inside it lets go */
+    const dd = bar.querySelector('.menu-dd'), mb = bar.querySelector('#menuBtn');
+    const shut = () => { dd.classList.remove('open'); mb.setAttribute('aria-expanded', 'false'); };
+    mb.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); const o = !dd.classList.contains('open'); dd.classList.toggle('open', o); mb.setAttribute('aria-expanded', String(o)); });
+    dd.querySelector('.menu').addEventListener('click', e => { if(e.target.closest('button, a')) setTimeout(shut, 0); });
+    document.addEventListener('click', e => { if(!e.target.closest('.bar .menu-dd')) shut(); });
+    document.addEventListener('keydown', e => { if(e.key === 'Escape') shut(); });
     const fs = bar.querySelector('#fsBtn');
     if(fs){
       const inFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
-      const paint = () => { fs.innerHTML = (inFs() ? I.unfull : I.full) + '<span>' + (inFs() ? 'Exit full screen' : 'Full screen') + '</span>'; fs.title = inFs() ? 'Leave full screen' : 'Full screen'; };
+      const paint = () => { fs.innerHTML = inFs() ? I.unfull : I.full; fs.title = inFs() ? 'Leave full screen' : 'Full screen'; };
       fs.onclick = () => {
         const el = document.documentElement;
         try{
@@ -124,7 +112,13 @@
       document.addEventListener('fullscreenchange', paint); document.addEventListener('webkitfullscreenchange', paint);
       paint();
     }
-    document.addEventListener('keydown', e => { if(e.key === 'Escape') bar.querySelectorAll('.dd.open').forEach(o => o.classList.remove('open')); });
+    /* the clock: a page that keeps its own (data-clock: the Floor TV, the
+       front page) ticks it; everywhere else this does */
+    if(!('clock' in d)){
+      const ck = bar.querySelector('#clock');
+      const tick = () => { const t = new Date(); ck.textContent = t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0'); };
+      tick(); setInterval(tick, 10000);
+    }
     /* the feed's words are cut short on a narrower screen; the whole of it is on hover */
     const ft = bar.querySelector('#feedText');
     if(ft && window.MutationObserver) new MutationObserver(() => { ft.parentNode.title = ft.textContent.trim(); }).observe(ft, { childList: true, characterData: true, subtree: true });
@@ -143,9 +137,13 @@
   /* Host or viewer, beside the title. Painted at once from what this tab
      last learned, then confirmed by the status call, so it never flickers
      between the two. */
-  const sayMode = (cloud, hostView) => { const p = document.getElementById('modePill'); if(!p) return;
-    p.textContent = cloud ? 'Viewer' : 'Host';
-    p.title = cloud ? 'The cloud copy: it shows what the host PC sends it and cannot change anything' : 'The host PC: the copy that reads SAP and feeds the cloud';
+  const sayMode = (cloud, hostView, viewers) => {
+    const n = document.getElementById('vName'), sub = document.getElementById('vSub'), pill = document.getElementById('viewerPill');
+    if(!n) return;
+    n.textContent = cloud ? 'PIN viewer' : 'Host PC';
+    if(viewers != null) sub.textContent = viewers + ' SCREEN' + (viewers === 1 ? '' : 'S') + ' WATCHING';
+    else sub.textContent = cloud ? 'VIEWER' : 'HOST';
+    pill.title = cloud ? 'The cloud copy: it shows what the host PC sends it and cannot change anything' : 'The host PC: the copy that reads SAP and feeds the cloud';
     /* host view is a second fact, not a replacement for the first: this is
        still the viewer, and it still says so */
     let h = document.getElementById('hostViewPill');
@@ -155,7 +153,7 @@
         h.id = 'hostViewPill'; h.className = 'mode hostview';
         h.title = 'Host view is on for this screen: everything the host PC shows is visible here, but nothing can be changed. Click to go back to the plain viewer.';
         h.onclick = () => { const f = document.createElement('form'); f.method = 'POST'; f.action = '/quad/lock'; document.body.appendChild(f); f.submit(); };
-        p.parentNode.insertBefore(h, p.nextSibling);
+        pill.parentNode.insertBefore(h, pill);
       }
       h.textContent = 'Host view';
     } else if(h) h.remove();
@@ -186,10 +184,10 @@
   function paintLive(st){
     const d = document.getElementById('liveDot'); if(!d || !st) return;
     const r = liveFrom(st);
-    d.className = 'live ' + r[0]; d.title = r[1]; d.setAttribute('aria-label', r[1]);
+    d.className = 'ib live ' + r[0]; d.title = r[1]; d.setAttribute('aria-label', r[1]);
   }
-  const liveDown = () => { const d = document.getElementById('liveDot'); if(d){ d.className = 'live bad'; d.title = 'Service not reachable'; } };
-  setInterval(() => fetch('/api/status', { cache: 'no-store' }).then(r => r.json()).then(paintLive).catch(liveDown), 30000);
+  const liveDown = () => { const d = document.getElementById('liveDot'); if(d){ d.className = 'ib live bad'; d.title = 'Service not reachable'; } };
+  setInterval(() => fetch('/api/status', { cache: 'no-store' }).then(r => r.json()).then(st => { paintLive(st); const sv = st.server || {}; sayMode(sv.mode === 'cloud', !!sv.hostView, st.viewers != null ? st.viewers : sv.viewers); }).catch(liveDown), 30000);
   try{ const es = new EventSource('/api/events'); es.addEventListener('status', ev => { try{ paintLive(JSON.parse(ev.data)); }catch(e){} }); }catch(e){}
   fetch('/api/status', { cache: 'no-store' }).then(r => r.json()).then(s => {
     paintLive(s);
@@ -198,7 +196,7 @@
     const hostView = !!(s && s.server && s.server.hostView);
     document.body.classList.toggle('cloud', cloud);
     document.body.classList.toggle('hostview', cloud && hostView);
-    sayMode(cloud, hostView);
+    sayMode(cloud, hostView, s && (s.viewers != null ? s.viewers : s.server && s.server.viewers));
     try{
       sessionStorage.setItem('slh-mode', cloud ? 'cloud' : 'host');
       sessionStorage.setItem('slh-hostview', (cloud && hostView) ? '1' : '0');
@@ -208,6 +206,27 @@
   if(b) b.onclick = toggle;
   apply();
   window.SLHTheme = { apply, toggle };
+  /* A page drawn on a fixed stage (the front page, Floor TV, Summary, the
+     wall panel, the classic board's frame) scales itself to the window and
+     is never scrolled. A TV browser scrolled it anyway - restoring the last
+     scroll position on a reload, or sliding the page up as its address bar
+     came and went - and the top of the board, bar and all, went off the
+     screen (4 Dec 2026). So the window is held at the top, and a change in
+     the visible area re-fits the stage. */
+  if(document.getElementById('stage')){
+    try{ history.scrollRestoration = 'manual'; }catch(e){}
+    const top0 = () => {
+      if(window.scrollX || window.scrollY) window.scrollTo(0, 0);
+      const se = document.scrollingElement;
+      if(se && (se.scrollTop || se.scrollLeft)){ se.scrollTop = 0; se.scrollLeft = 0; }
+      if(document.body.scrollTop) document.body.scrollTop = 0;
+    };
+    top0();
+    addEventListener('load', top0);
+    addEventListener('scroll', top0, { passive: true });
+    addEventListener('pageshow', () => { top0(); dispatchEvent(new Event('resize')); });
+    if(window.visualViewport) visualViewport.addEventListener('resize', () => { top0(); dispatchEvent(new Event('resize')); });
+  }
   /* TVs: full screen, screen kept awake, header trimmed (web/kiosk.js) */
   const k = document.createElement('script'); k.src = '/web/kiosk.js'; document.head.appendChild(k);
 })();

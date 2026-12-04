@@ -9,7 +9,7 @@
   /* Fixed 1920x1080 stage scaled to the screen, so a TV, a kiosk and a
      laptop all show the same layout. */
   body{ overflow:hidden; background:var(--plane); }
-  #stage{ width:1920px; height:1080px; transform-origin:top left; display:flex; flex-direction:column; background:var(--plane); }
+  #stage{ position:fixed; left:0; top:0; width:1920px; height:1080px; transform-origin:top left; display:flex; flex-direction:column; background:var(--plane); }
   .kpis{ padding:14px 22px 0; }
   #main.no-side, #main.no-lanes{ grid-template-columns:1fr; }
   .kpis .tile .val{ font-size:48px; }

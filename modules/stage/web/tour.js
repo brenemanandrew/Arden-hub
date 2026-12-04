@@ -19,24 +19,20 @@
   const BAR = [
     { title: 'Welcome to the Arden DC Dashboard',
       text: 'This short tour shows you around. Each page explains itself once, the first time you open it. Use Next and Back, or the arrow keys; Esc closes it.' },
-    { sel: '.bar nav a.ib[title="Home"]', title: 'Home',
+    { sel: '#homeBtn', title: 'Home',
       text: 'One screen for the whole building: shipped, picked, staged, replenishment, every lane, and pick against pack hour by hour.' },
-    { sel: '.bar nav .dd:nth-of-type(1) .menu', open: '.bar nav .dd:nth-of-type(1)', title: 'Views',
-      text: 'The live screens. Floor TV shows every staging lane, Ops view shows pace against goal, and the Classic board is the original board, kept as it was.' },
-    { sel: '.bar nav .dd:nth-of-type(2) .menu', open: '.bar nav .dd:nth-of-type(2)', title: 'Review data',
-      text: 'Looking back. Picker and packer performance for a shift or a range, each person over a week, a month or a year, and the raw data as files.' },
+    { sel: '.bar .menu-dd .menu', open: '.bar .menu-dd', title: 'The menu',
+      text: 'Every other screen. The live views (Floor TV, Ops, the Classic board), the reports looking back (pickers, packers, replen, people, months), Help and Settings. A page with options of its own has them at the top.' },
     { sel: '#liveDot', title: 'Is it current?',
       text: 'Green means the numbers are fresh from SAP. Amber or red means the pull is behind or stopped. Hover over it for the reason.' },
-    { sel: '#modePill', title: 'Host or Viewer',
-      text: 'Host is the PC beside SAP that pulls the data. Viewer is the online copy: it shows what the host sends and cannot change anything.' },
+    { sel: '#viewerPill', title: 'Who is looking',
+      text: 'Host PC is the PC beside SAP that pulls the data. PIN viewer is the online copy: it shows what the host sends and cannot change anything. Underneath, how many screens are watching.' },
     { sel: '#themeBtn', title: 'Light or dark',
       text: 'Switches this screen between light and dark. Every screen remembers its own choice.' },
     { sel: '#fsBtn', title: 'Full screen',
       text: 'Fills the screen with the page, the same as F11. Press it again, or Esc, to come back.' },
-    { sel: '.bar nav a.ib[title="Help"]', title: 'Help',
-      text: 'The runbook and the definitions: what every number means and what to do when something stops.' },
-    { sel: '#tourBtn', title: 'This tour',
-      text: 'Run the tour again for whatever page you are on.' }
+    { sel: '#tourBtn', title: 'What is on this page',
+      text: 'Runs this tour again for whatever page you are on. The full runbook is Help, in the menu.' }
   ];
 
   const TOURS = {

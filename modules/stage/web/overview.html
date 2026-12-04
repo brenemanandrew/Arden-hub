@@ -22,12 +22,12 @@
   *{ box-sizing:border-box; }
   html,body{ margin:0; height:100%; overflow:hidden; background:#000; }
   body{ font-family:"Segoe UI", system-ui, sans-serif; color:var(--ink); }
-  #stage{ position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:top left; background:var(--bg); }
+  #stage{ position:fixed; left:0; top:0; width:1920px; height:1080px; transform-origin:top left; background:var(--bg); }
   a{ color:inherit; text-decoration:none; }
 
 
   .bar{ position:relative; z-index:20; }
-  main{ position:absolute; top:56px; left:0; right:0; bottom:0; padding:16px; display:grid; gap:14px;
+  main{ position:absolute; top:64px; left:0; right:0; bottom:0; padding:16px; display:grid; gap:14px;
         grid-template-columns:1fr 1fr 1fr 360px; grid-template-rows:200px 330px 1fr; }
   .c{ background:var(--tile); border:1px solid var(--ring); border-radius:12px; padding:14px 18px; position:relative; min-width:0; overflow:hidden; cursor:pointer; }
   .c:hover{ border-color:var(--amber); }
@@ -135,7 +135,7 @@
 </head>
 <body class="dark" data-default-dark>
 <div id="stage">
-<div class="bar" data-page="home" data-sub="Home" data-feed data-clock></div>
+<div class="bar" data-page="home" data-feed data-clock></div>
 <script src="/web/theme.js"></script>
 
 <main>
@@ -251,10 +251,7 @@ function feed(b, st){
   if(b && f.updated){ const d = new Date(f.updated); txt += ', updated ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
   if(f.testMode) txt += ' (test date ' + f.testMode + ')';
   const fd = $('feed'); if(fd){ fd.className = 'feed ' + cls; fd.title = txt; }
-  /* viewer: the door is a shared PIN, so there is no name to show. Say how
-     this screen got in and how many screens are watching. */
-  const viewers = st && (st.viewers != null ? st.viewers : st.server && st.server.viewers);
-  if(viewers != null) txt += ' \u00b7 ' + viewers + ' screen' + (viewers === 1 ? '' : 's') + ' watching';
+  /* who is watching is the viewer pill in the bar (theme.js) */
   $('feedText').textContent = txt; if(fd) fd.title = txt;
 }
 

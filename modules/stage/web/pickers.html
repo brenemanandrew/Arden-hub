@@ -476,20 +476,26 @@ async function loadMode(){
    works for any area. The choice is kept on this screen. */
 let RAW = null, AREA = '';
 try{ AREA = localStorage.getItem('slh-pick-area') || ''; }catch(e){}
+/* 'SLW*' is Tim Bartlett's crew in one choice: anyone with SLW or SLW
+   pallet picks in the range (production supply, process type 2100) */
+const SLW_ALL = 'SLW*';
+const inArea = p => { const b = p.byArea || {}; return AREA === SLW_ALL ? Object.keys(b).some(k => /^SLW/i.test(k) && b[k] > 0) : b[AREA] > 0; };
 function byArea(rep){
   if(!rep || !AREA || !Array.isArray(rep.people)) return rep;
-  const people = rep.people.filter(p => (p.byArea || {})[AREA] > 0);
+  const people = rep.people.filter(inArea);
   const sum = k => people.reduce((t, p) => t + (+p[k] || 0), 0);
   const picks = sum('total'), hours = sum('activeHours'), expected = sum('expected');
   const summary = Object.assign({}, rep.summary || {}, { pickers: people.length, picks, hours: Math.round(hours * 10) / 10,
     rate: hours > 0 ? Math.round(picks / hours * 10) / 10 : null, expected: Math.round(expected), pct: expected > 0 ? Math.round(picks / expected * 100) : null });
-  return Object.assign({}, rep, { people, summary, minor: (rep.minor || []).filter(p => (p.byArea || {})[AREA] > 0) });
+  return Object.assign({}, rep, { people, summary, minor: (rep.minor || []).filter(inArea) });
 }
 function syncAreaSel(rep){
   const sel = $('areaSel'); if(!sel || !rep) return;
   const areas = (rep.areas || []).slice();
-  if(AREA && areas.indexOf(AREA) < 0) areas.push(AREA);
-  const want = '<option value="">All areas</option>' + areas.map(a => '<option value="' + esc(a) + '">' + esc(a) + '</option>').join('');
+  if(AREA && AREA !== SLW_ALL && areas.indexOf(AREA) < 0) areas.push(AREA);
+  const crew = AREA === SLW_ALL || areas.some(a => /^SLW/i.test(a));
+  const want = '<option value="">All areas</option>' + (crew ? '<option value="' + SLW_ALL + '">SLW crew (SLW + SLW pallet)</option>' : '') +
+    areas.map(a => '<option value="' + esc(a) + '">' + esc(a) + '</option>').join('');
   if(sel.innerHTML !== want) sel.innerHTML = want;
   sel.value = AREA;
   sel.classList.toggle('on', !!AREA);

@@ -24,7 +24,7 @@
     css.textContent =
       'body.tv-kiosk{overflow:hidden}' +
       'body.tv-kiosk ::-webkit-scrollbar{display:none}' +
-      'body.tv-kiosk .bar nav,body.tv-kiosk .bar .bartool,body.tv-kiosk .bar .bulb{display:none!important}' +
+      'body.tv-kiosk .bar .ibs > :not(.live){display:none!important}' +
       '.fs-pill{position:fixed;left:50%;bottom:2.2vh;transform:translateX(-50%);z-index:99999;background:#f0b400;color:#000;' +
         'font:800 clamp(14px,1.6vw,26px) system-ui,Segoe UI,sans-serif;padding:.5em 1.2em;border-radius:999px;' +
         'box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:none}';

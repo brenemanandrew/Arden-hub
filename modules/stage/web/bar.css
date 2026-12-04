@@ -2,136 +2,91 @@
    included. board2.css pulls this in for the pages built on it; the front
    page (overview.html), which draws its own stage, links it on its own -
    so there is one bar, not a lookalike that drifts.
-   Colours are the page's roles, with a fallback for a page that names its
-   own roles differently. */
-.bar{ --amber:#FFC000; }
-
-/* ---------- top bar (every page) ---------- */
-/* one bar everywhere: same order of parts, wraps onto a second line on a
-   narrow window instead of overflowing */
-.bar{ display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; background:#000; color:#fff; padding:6px 22px; min-height:56px; }
-.bar .title{ font-weight:800; letter-spacing:.06em; font-size:22px; text-transform:uppercase; white-space:nowrap; }
-.bar .title b{ color:var(--amber); }
-.bar .sub{ color:#c3c2b7; font-size:15px; }
-.bar .grow{ flex:1; }
-.bar nav a{ color:#c3c2b7; text-decoration:none; font-weight:700; margin-left:16px; font-size:14px; }
-.bar nav a.on, .bar nav a:hover{ color:var(--amber); }
-.bar .clock{ font-size:22px; font-weight:700; font-variant-numeric: tabular-nums; }
+   The look is the front page's own first header (4 Dec 2026): 64px of
+   black over a 2px amber line, a 24px title, square 44px buttons, the
+   viewer pill and the clock. The bar is always black, so its colours are
+   fixed here rather than read from the page's light or dark roles. */
+.bar{ --amber:#FFC000; --b-ok:#3fb27f; --b-warn:#e8b341; --b-crit:#e5484d;
+  display:flex; align-items:center; flex-wrap:nowrap; gap:14px; height:64px; box-sizing:border-box; padding:0 20px;
+  background:#000; color:#fff; border-bottom:2px solid var(--amber); position:relative; z-index:40;
+  font-family:"Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
 .bar > *{ flex:0 0 auto; white-space:nowrap; }
-.bar .grow{ flex:1 1 0; min-width:8px; }
-.bar .tools{ display:flex; gap:6px; align-items:center; }
-.bar .tools .btn{ white-space:nowrap; font-size:12px; padding:5px 9px; margin-left:0; }
-.bar .feed{ white-space:nowrap; }
-.bar #key, .bar #key span{ white-space:nowrap; }
+.bar .logo-link{ display:flex; align-items:center; -webkit-tap-highlight-color:transparent; }
 .bar .logo{ height:34px; width:auto; display:block; }
-.bar .logo-link{ display:flex; align-items:center; margin-right:-4px; }
-.bar nav{ display:flex; align-items:center; }
-/* the gap between what acts on this screen and where else to go */
-.bar .gap{ width:14px; flex:0 0 14px; }
-/* menus in the bar: a label with a small arrow, a dark panel beneath */
-.bar .dd{ position:relative; }
-.bar nav .dd{ margin-left:16px; }
-.bar .dd > .ddt{ margin-left:0; display:inline-flex; align-items:center; gap:4px; cursor:pointer; }
-.bar .dd > .ddt i{ font-style:normal; font-size:11px; opacity:.8; }
-.bar nav .dd.on > .ddt{ color:var(--amber); }
-.bar .dd .menu{ display:none; position:absolute; top:calc(100% + 8px); left:-8px; min-width:250px; z-index:60;
-  background:#111; border:1px solid #333; border-radius:10px; padding:6px 0; box-shadow:0 12px 30px rgba(0,0,0,.5); white-space:normal; }
-.bar .dd.open .menu{ display:block; }
-@media (hover:hover){ .bar .dd:hover .menu{ display:block; } }
-.bar .dd .menu::before{ content:''; position:absolute; top:-9px; left:0; right:0; height:10px; }   /* no gap to fall through on the way down */
-.bar .dd .menu a, .bar .dd .menu button{ display:block; width:100%; text-align:left; margin:0; padding:9px 16px; font:inherit; font-size:14px; font-weight:700; color:#eee; background:none; border:0; cursor:pointer; text-decoration:none; }
-.bar .dd .menu a small{ display:block; font-size:12px; font-weight:600; color:#8a9299; margin-top:1px; }
-.bar .dd .menu a:hover, .bar .dd .menu button:hover, .bar .dd .menu a.on{ color:var(--amber); background:#1a1a1a; }
-.bar .dd .menu a.on small{ color:#b08a1f; }
-/* the page's own menu sits with the tools, so it looks like one of them */
-.bar .tools .dd.tool > .ddt{ margin-left:0; }
-/* Host or viewer, said once, beside the title. The word is the fact anybody
-   asking "which one am I looking at" wants, and it is the same fact the body
-   class carries, so the two can never disagree. */
-.bar .mode{ font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; padding:3px 8px; border-radius:999px;
-  border:1px solid var(--hair, #2c2c2a); color:var(--muted, #898781); background:var(--surface, #1a1a19); white-space:nowrap; }
-.bar .mode:empty{ display:none; }
-body.cloud .bar .mode{ color:var(--amber); border-color:var(--amber); }
-/* the second pill: host view is on for this screen, click to leave it */
-.bar .mode.hostview{ font:inherit; font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase;
-  cursor:pointer; color:var(--ink-2, #c3c2b7); border-color:var(--hair, #2c2c2a); background:var(--surface, #1a1a19); }
-.bar .mode.hostview:hover{ border-color:var(--amber); color:var(--amber); }
-/* A laptop is narrower than a wall. Under 1400px the bar gives up what it
-   can spare: the gaps between its parts, and the subtitle, which only ever
-   repeats the menu item already lit. Under 1300px the title comes down a
-   size and the feed pill keeps its dot but drops its words. The bar stays on
-   one line down to a 1280 laptop; below that it wraps, which is a phone's
-   job anyway. */
-@media (max-width:1400px){
-  .bar{ gap:8px 11px; }
-  .bar .sub{ display:none; }
-  .bar nav a, .bar nav .dd{ margin-left:11px; }
-  .bar nav a, .bar nav .dd > .ddt{ font-size:13px; }
-}
-@media (max-width:600px){
-  .bar{ padding:8px 10px; gap:6px 8px; }
-  .bar .title{ font-size:16px; letter-spacing:.02em; }
-  .bar .logo, .bar .logo-link img{ height:26px; }
-  .bar .clock, .bar .sub, .bar .key{ display:none; }
-  .bar .mode{ font-size:10px; padding:2px 6px; }
-  .bar .tools{ gap:4px; }
-  .bar .tools .btn{ padding:4px 7px; font-size:11px; }
-  .bar nav a, .bar nav .dd{ margin-left:8px; }
-  .bar nav a small, .bar nav .dd .menu a small{ display:none; }
-}
-@media (max-width:1300px){
-  .bar .title{ font-size:18px; }
-  .bar .feed #feedText{ display:none; }
-  .bar .tools .btn{ padding:5px 7px; }
-}
-.bar .tools a.btn{ line-height:normal; }
-/* The bar's places to go are buttons: an icon with its name under the
-   cursor and beside it when there is room. One shape for all of them, so
-   the eye finds the row and not six different links. */
-.bar nav .ib, .bar .ib{ display:inline-flex; align-items:center; gap:7px; margin-left:8px; padding:6px 10px; border-radius:7px;
-  border:1px solid #2a2a2a; background:#141414; color:#d6d5cc; font:inherit; font-size:13px; font-weight:700; text-decoration:none;
-  cursor:pointer; line-height:1; white-space:nowrap; }
-.bar .ib svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:0 0 auto; }
-.bar .ib:hover, .bar .ib.on, .bar nav .dd.on > .ddt.ib{ color:var(--amber); border-color:#4a3d10; background:#1c1a12; }
-.bar nav .dd{ margin-left:0; }
-.bar .dd > .ddt.ib i{ margin-left:-2px; }
-.bar .live{ display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%; border:1px solid #2a2a2a; background:#141414; margin-right:2px; }
-.bar .live .d{ width:14px; height:14px; border-radius:50%; background:#555; transition:background .3s; }
-.bar .live.ok .d{ background:var(--good, #0ca30c); box-shadow:0 0 10px var(--good, #0ca30c); animation:livepulse 2.4s ease-in-out infinite; }
-.bar .live.warn .d{ background:var(--warn, #fab219); box-shadow:0 0 8px var(--warn, #fab219); }
-.bar .live.bad .d{ background:var(--crit, #d03b3b); box-shadow:0 0 8px var(--crit, #d03b3b); }
-@keyframes livepulse{ 0%,100%{ opacity:1; } 50%{ opacity:.55; } }
-@media (max-width:1180px){ .bar .ib span{ display:none; } .bar .ib{ padding:6px 8px; } }
+.bar .title{ font-size:24px; font-weight:800; letter-spacing:0; text-transform:uppercase; }
+.bar .title b{ color:var(--amber); }
+.bar .sub{ font-size:14px; font-weight:700; color:#b7bec4; padding:4px 10px; border:1px solid #333; border-radius:6px; background:#111; min-width:0; flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
+.bar .sub:empty{ display:none; }
+.bar .sub a{ color:var(--amber); text-decoration:none; }
+.bar .grow{ flex:1 1 0; min-width:8px; }
 
-.btn.bulb{ background:#222; color:#aaa; border-color:#444; padding:4px 8px; line-height:0; margin-left:14px; }
-.btn.bulb .glass{ fill:none; stroke:currentColor; stroke-width:1.8; }
-.btn.bulb.lit{ color:var(--amber); border-color:var(--amber); }
-.btn.bulb.lit .glass{ fill:var(--amber); stroke:var(--amber); }
-.btn.bulb:hover{ color:var(--amber); border-color:var(--amber); }
-.btn.theme, .btn.bartool{ background:#222; color:#ddd; border-color:#444; margin-left:14px; }
-.btn.theme:hover, .btn.bartool:hover{ color:var(--amber); border-color:var(--amber); }
-.feed{ display:inline-flex; align-items:center; gap:8px; font-size:14px; color:#c3c2b7; }
-.feed .d{ width:12px; height:12px; border-radius:50%; background:var(--muted, #898781); }
-.feed.ok .d{ background:var(--good, #0ca30c); } .feed.warn .d{ background:var(--warn, #fab219); } .feed.bad .d{ background:var(--crit, #d03b3b); }
+/* the feed: a dot and a line about the SAP data */
+.feed{ display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:700; color:#b7bec4; }
+.feed .d{ width:12px; height:12px; border-radius:50%; background:#666; flex:0 0 auto; }
+.feed.ok .d{ background:var(--b-ok, #3fb27f); } .feed.warn .d{ background:var(--b-warn, #e8b341); } .feed.bad .d{ background:var(--b-crit, #e5484d); }
 .feed .test{ background:var(--amber); color:#000; font-weight:800; padding:2px 8px; border-radius:4px; font-size:12px; }
+.bar .feed{ min-width:0; flex:0 1 auto; }
+.bar .feed #feedText{ overflow:hidden; text-overflow:ellipsis; max-width:420px; }
+.bar #key, .bar #key span{ white-space:nowrap; }
 
-/* Room on one line (4 Dec 2026). The plain buttons - Home, Help, Settings,
-   Tour, Full screen - are known by their icon and named on hover; the two
-   menus keep their words, since an arrow alone says nothing about what is
-   in it. Below 1900px that is enough for every page to stay on one line,
-   and below 1500px the feed keeps its dot and drops its words (the live
-   circle says the same thing). A page drawn on a fixed stage that is busy
-   up top (the Floor TV) asks for the compact bar at any width. */
-@media (max-width:1900px){ .bar nav > .ib > span{ display:none; } .bar nav > .ib{ padding:6px 8px; } }
-.bar[data-compact] nav > .ib > span{ display:none; }
-.bar[data-compact] nav > .ib{ padding:6px 8px; }
-.bar[data-compact] .feed #feedText{ display:none; }
-@media (max-width:1500px){ .bar .feed #feedText{ display:none; } }
-@media (max-width:1700px){ .bar .sub{ display:none; } }   /* it repeats the lit menu item */
-.bar .feed #feedText{ max-width:340px; overflow:hidden; text-overflow:ellipsis; }
-@media (max-width:1900px){ .bar .feed #feedText{ max-width:170px; } }   /* the whole message is on hover */
-.bar .sub{ margin:0; }
+/* who is looking */
+.bar .viewer{ display:flex; align-items:center; gap:10px; background:#151515; border:1px solid #333; border-radius:22px; padding:4px 14px 4px 4px; font-size:15px; font-weight:700; color:#fff; }
+.bar .viewer .av{ width:34px; height:34px; border-radius:50%; background:var(--amber); display:flex; align-items:center; justify-content:center; flex:0 0 auto; }
+.bar .viewer .av svg{ width:20px; height:20px; fill:none; stroke:#000; stroke-width:2; }
+.bar .viewer small{ display:block; font-size:11px; color:#7d868e; font-weight:700; letter-spacing:.08em; }
+body.cloud .bar .viewer .av{ background:#fff; }
+.bar .mode.hostview{ font:inherit; font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; padding:6px 10px; border-radius:999px;
+  cursor:pointer; color:#c3c2b7; border:1px solid #444; background:#151515; }
+.bar .mode.hostview:hover{ border-color:var(--amber); color:var(--amber); }
+
+/* the square buttons */
+.bar .ibs{ display:flex; align-items:center; gap:10px; }
+.bar .ib{ width:44px; height:44px; box-sizing:border-box; border:1px solid #333; border-radius:8px; display:flex; align-items:center; justify-content:center;
+  color:#fff; background:#151515; cursor:pointer; position:relative; padding:0; margin:0; font:inherit; text-decoration:none; }
+.bar .ib:hover, .bar .ib.on, .bar .menu-dd.open > .ib{ border-color:var(--amber); }
+.bar .ib.on{ color:var(--amber); }
+.bar .ib svg{ width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.bar .ib.on svg{ stroke:var(--amber); }
+.bar .ib.bulb .glass{ fill:none; stroke:currentColor; stroke-width:1.8; }
+.bar .ib.bulb.lit{ color:var(--amber); }
+.bar .ib.bulb.lit .glass{ fill:var(--amber); stroke:var(--amber); }
+.bar .live .d{ width:14px; height:14px; border-radius:50%; background:#666; transition:background .3s; }
+.bar .live.ok .d{ background:var(--b-ok); box-shadow:0 0 10px var(--b-ok); animation:livepulse 2.4s ease-in-out infinite; }
+.bar .live.warn .d{ background:var(--b-warn); box-shadow:0 0 10px var(--b-warn); }
+.bar .live.bad .d{ background:var(--b-crit); box-shadow:0 0 10px var(--b-crit); }
+@keyframes livepulse{ 0%,100%{ opacity:1; } 50%{ opacity:.55; } }
+.bar .clock{ font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; color:#fff; min-width:3.2em; text-align:right; }
+.bar .clock:empty{ display:none; }
+
+/* the menu: every place to go, and this page's own options at the top */
+.bar .dd{ position:relative; }
+.bar .dd .menu{ display:none; position:absolute; top:calc(100% + 10px); right:0; min-width:290px; max-height:calc(100vh - 90px); overflow:auto; z-index:60;
+  background:#111; border:1px solid #333; border-radius:10px; padding:8px; box-shadow:0 8px 30px #000; white-space:normal; }
+.bar .dd.open .menu{ display:block; }
+.bar .dd .menu .mh{ font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#7d868e; padding:8px 14px 4px; }
+.bar .dd .menu a, .bar .dd .menu button{ display:block; width:100%; text-align:left; margin:0; padding:9px 14px; border-radius:6px; font:inherit; font-size:16px; font-weight:700;
+  color:#fff; background:none; border:0; cursor:pointer; text-decoration:none; box-sizing:border-box; }
+.bar .dd .menu a small, .bar .dd .menu button small{ display:block; font-size:12px; font-weight:600; color:#8a9299; margin-top:1px; }
+.bar .dd .menu a:hover, .bar .dd .menu button:hover{ background:#222; color:var(--amber); }
+.bar .dd .menu a.on{ color:var(--amber); background:#1c1a12; }
+.bar .dd .menu a.on small{ color:#b08a1f; }
+.bar .dd .menu hr{ border:0; border-top:1px solid #2a2a2a; margin:6px 0; }
 body.cloud:not(.hostview) .bar [data-host-only]{ display:none !important; }
+
+/* Narrower screens give up words, never the buttons, and the bar never
+   wraps: the page's name first, then the feed's words (its dot stays), then
+   who is watching (its icon stays), then the clock. A page drawn on a fixed
+   stage that is busy up top (the Floor TV) asks for the compact bar. */
+@media (max-width:1700px){ .bar .feed #feedText{ max-width:200px; } }
+@media (max-width:1500px){ .bar .sub{ display:none; } }
+@media (max-width:1366px){ .bar .feed #feedText{ display:none; } .bar .viewer .vt{ display:none; } .bar .viewer{ padding:4px; } }
+@media (max-width:1100px){ .bar{ gap:10px; padding:0 12px; } .bar .title{ font-size:20px; } .bar .ibs{ gap:6px; } .bar .ib{ width:40px; height:40px; } .bar .clock{ display:none; } }
+@media (max-width:760px){ .bar .viewer{ display:none; } .bar #key{ display:none; } .bar .title{ font-size:16px; } .bar .logo{ height:26px; } }
+@media (max-width:560px){ .bar .title{ display:none; } .bar .ib{ width:36px; height:36px; } .bar .ib svg{ width:19px; height:19px; } }
+.bar[data-compact] .feed #feedText{ display:none; }
+.bar[data-compact] .viewer .vt{ display:none; }
+.bar[data-compact] .viewer{ padding:4px; }
+@media print{ .bar{ display:none !important; } }
 
 /* ---------- the guided tour (tour.js) ---------- */
 .tour{ position:fixed; inset:0; z-index:100000; }
@@ -150,5 +105,4 @@ body.cloud:not(.hostview) .bar [data-host-only]{ display:none !important; }
 .tour-btn:hover{ border-color:var(--amber); }
 .tour-btn.primary{ background:var(--amber); color:#000; border-color:var(--amber); }
 /* the bar is tight on a laptop: the tour button keeps its icon and drops its word first */
-@media (max-width:1500px){ .bar #tourBtn span{ display:none; } }
 @media print{ .tour{ display:none !important; } }
