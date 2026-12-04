@@ -30,13 +30,15 @@ const MIN_HOURS = 0.25;   // floor, so three picks in five minutes cannot show a
    windows rather than just their total lets the activity view show when
    somebody actually picked, which is usually the answer to "why is this
    rate so low". */
-function activeWindows(times, windowMin){
+/* perMin, when given, is a window for each time in `times` (same order), so
+   a slow kind of pick can carry a longer one than a fast kind: see paceMins. */
+function activeWindows(times, windowMin, perMin){
   if(!times || !times.length) return [];
-  const w = Math.max(1, windowMin || 30) / 60;
-  const t = times.slice().sort((a, b) => a - b);
+  const base = Math.max(1, windowMin || 30);
+  const t = times.map((x, i) => [x, Math.max(base, (perMin && perMin[i]) || 0) / 60]).sort((a, b) => a[0] - b[0]);
   const out = [];
   let start = null, end = null;
-  for(const x of t){
+  for(const [x, w] of t){
     if(start === null){ start = x; end = x + w; }
     else if(x <= end){ end = Math.max(end, x + w); }
     else { out.push([start, end]); start = x; end = x + w; }
@@ -54,17 +56,36 @@ function activeHours(times, windowMin){
    follows it, which is the honest reading: those picks took that long.
    Because these hours are exact, the per-area percentages below average
    back to the person's overall percentage when weighted by hours. */
-function areaHours(evt, windowMin, blocked){
-  const w = Math.max(1, windowMin || 30) / 60;
-  const e = (evt || []).slice().sort((a, b) => a[0] - b[0]);
+function areaHours(evt, windowMin, blocked, perMin){
+  const base = Math.max(1, windowMin || 30);
+  const e = (evt || []).map((v, i) => [v[0], v[1], Math.max(base, (perMin && perMin[i]) || 0) / 60]).sort((a, b) => a[0] - b[0]);
   const out = {};
   for(let i = 0; i < e.length; i++){
-    const [t, a] = e[i];
+    const [t, a, w] = e[i];
     const end = Math.min(t + w, i + 1 < e.length ? Math.max(t, e[i + 1][0]) : Infinity);
     out[a] = (out[a] || 0) + Math.max(0, end - t - overlap(t, end, blocked));
   }
   for(const a in out) out[a] = Math.round(out[a] * 1000) / 1000;
   return out;
+}
+/* How long after a pick the picker still counts as working on it. One
+   window for every area measured nothing in the slow ones: at 13 an hour a
+   pallet pick takes 4.6 minutes, so a 5 minute window cut every walk to
+   pallet land short and a picker working steadily at exactly standard read
+   about 150% (4 Dec 2026: BMONTGOMERY at 187%, 42 SLW picks in 3 hours
+   credited as 1:40). Each pick now carries twice its own area's standard
+   time, or the set window if that is longer: Flow at 37 keeps 5 minutes,
+   SLW pallet and Cantilever at 13 get 9.2. */
+const PACE_X = 2;
+function paceMins(evt, st){
+  return (evt || []).map(([, a]) => { const t = targetFor(st.targets, a); return t > 0 ? PACE_X * 60 / t : 0; });
+}
+/* A break or closed stretch is not one for somebody who confirmed work in
+   it (4 Dec 2026: an SLW picker in at 6:19 for a 7:00 shift, and picking
+   through the 9:30 break, had the picks counted and their time erased). */
+function ownBlocked(blocked, times){
+  if(!blocked || !blocked.length) return blocked;
+  return blocked.filter(([x, y]) => !times.some(t => t >= x && t < y));
 }
 function round(n, d){ const m = Math.pow(10, d == null ? 1 : d); return Math.round(n * m) / m; }
 
@@ -271,8 +292,10 @@ function score(rec, targets, windowMin, opt){
    time has the closed hours and breaks taken out, unless that would erase
    most of a real day's work (somebody in on a Sunday), in which case the
    rules are clearly not describing that day and are left aside. */
-function buildRec(r, st, blocked){
-  const raw = activeWindows(r.times, st.windowMin);
+function buildRec(r, st, blocked, pace){
+  const per = pace ? paceMins(r.evt, st) : null;
+  blocked = ownBlocked(blocked, (r.times || []).concat(r.oTimes || []));
+  const raw = activeWindows(r.times, st.windowMin, per);
   const rawH = raw.reduce((t, [a, b]) => t + (b - a), 0);
   let win = subtractBlocked(raw, blocked), useBlocked = blocked;
   const cutH = win.reduce((t, [a, b]) => t + (b - a), 0);
@@ -299,7 +322,7 @@ function buildRec(r, st, blocked){
            /* only when there is some, so a day of plain picking costs the
               history file nothing it did not cost before */
            other: oAct, otherHours: oAct ? oH : 0,
-           areaHours: areaHours(r.evt, st.windowMin, useBlocked),
+           areaHours: areaHours(r.evt, st.windowMin, useBlocked, per),
            activeHours: round(win.reduce((t, [a, b]) => t + (b - a), 0), 3),
            windows: win, firstH: r.firstH, lastH: r.lastH };
 }
@@ -411,10 +434,10 @@ class Pickers {
     const day = {}, others = {};
     for(const who in raw){
       const r = raw[who];
-      const rec = buildRec(r, st, blocked);
+      const rec = buildRec(r, st, blocked, true);
       if(r.shifts){
         rec.shifts = {};
-        for(const k in r.shifts) rec.shifts[k] = buildRec(r.shifts[k], st, blocked);
+        for(const k in r.shifts) rec.shifts[k] = buildRec(r.shifts[k], st, blocked, true);
       }
       /* Somebody who confirmed nothing but internal moves is not a picker
          having a bad day, and must not arrive on the picker board as one at
@@ -908,4 +931,4 @@ class Pickers {
   }
 }
 
-module.exports = { Pickers, parseTargets, activeHours, areaHours, blockedFor, subtractBlocked, liveShift, score, round, MIN_HOURS, DEFAULT_TARGETS, DEFAULT_SCHEDULE };
+module.exports = { Pickers, parseTargets, activeHours, activeWindows, paceMins, ownBlocked, buildRec, areaHours, blockedFor, subtractBlocked, liveShift, score, round, MIN_HOURS, DEFAULT_TARGETS, DEFAULT_SCHEDULE };
