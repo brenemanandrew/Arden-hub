@@ -122,7 +122,9 @@ const PACK = {
   stations: { lab: 'Stations', src: '/packers?panel=stations', w: 0, crop: null, open: '/packers' }
 };
 const KEY = 'slh-home';
-const choice = { pick: 'classic', pack: 'tiles' };
+/* Floor TV by default: the classic board in here downloaded the whole of
+   every export on each update; a screen that chose Classic keeps it */
+const choice = { pick: 'tv', pack: 'tiles' };
 try{ const s = JSON.parse(localStorage.getItem(KEY) || '{}'); if(PICK[s.pick]) choice.pick = s.pick; if(PACK[s.pack]) choice.pack = s.pack; }catch(e){}
 const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(choice)); }catch(e){} };
 

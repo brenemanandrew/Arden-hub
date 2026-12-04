@@ -479,4 +479,36 @@ function pickerDiag(rows, todayKey){
   return out;
 }
 
-module.exports = { slwRule, DEFAULT_TARGETS, parseTargets, targetFor, parseExcelDate, parseExcelTime, binZone, normCg, dayKey, headerIndex, makeFinder, computeLanes, computeOrders, computeTasks, computeReplen, computePickers, pickMarks, taskColumns, pickerDiag, classifyHeader, norm };
+/* The task export cut down to what the classic board reads (4 Dec 2026).
+   The board walks every row of WHTask looking at nine columns and only ever
+   the PICK rows; the export is ~40,000 rows by 97 columns, 24 MB of JSON,
+   downloaded and parsed again by every board on every update. This keeps the
+   header detection and each column the board's own finder would pick (exact
+   name first, then the first header that starts with it), in their original
+   order, and only the PICK rows. Anything it does not recognise goes through
+   untouched. */
+const BOARD_TASK_COLS = ['warehouse task', 'activity', 'source storage type', 'warehouse task status',
+  'confirmed by', 'confirmation date', 'confirmation time', 'document', 'document item'];
+function slimTaskExport(rows){
+  if(!Array.isArray(rows) || !rows.length) return rows;
+  const low = r => (r || []).map(c => String(c == null ? '' : c).trim().toLowerCase());
+  let h = -1;
+  for(let i = 0; i < Math.min(rows.length, 12); i++){
+    const j = low(rows[i]);
+    if(j.indexOf('warehouse task') >= 0 && j.some(x => x.indexOf('source storage type') === 0)){ h = i; break; }
+  }
+  if(h < 0) return rows;
+  const hdr = low(rows[h]);
+  const pick = nm => { let k = hdr.indexOf(nm); if(k < 0) k = hdr.findIndex(x => x.indexOf(nm) === 0); return k; };
+  const keep = Array.from(new Set(BOARD_TASK_COLS.map(pick).filter(k => k >= 0))).sort((a, b) => a - b);
+  const cAct = hdr.indexOf('activity') >= 0 ? hdr.indexOf('activity') : pick('activity');
+  if(cAct < 0) return rows;
+  const cut = r => keep.map(k => (r || [])[k]);
+  const out = rows.slice(0, h + 1).map(cut);
+  for(let i = h + 1; i < rows.length; i++){
+    const r = rows[i];
+    if(r && String(r[cAct] == null ? '' : r[cAct]).trim().toUpperCase() === 'PICK') out.push(cut(r));
+  }
+  return out;
+}
+module.exports = { slimTaskExport, slwRule, DEFAULT_TARGETS, parseTargets, targetFor, parseExcelDate, parseExcelTime, binZone, normCg, dayKey, headerIndex, makeFinder, computeLanes, computeOrders, computeTasks, computeReplen, computePickers, pickMarks, taskColumns, pickerDiag, classifyHeader, norm };

@@ -604,7 +604,11 @@ class Api {
     }
     if(p === '/api/data'){
       const a = this.app;
-      const etag = 'W/"' + a.ingest.version + '-' + a.dwell.version + '"';
+      /* ?slim=1: the classic board's copy, with the task export cut to the
+         columns and PICK rows it reads (model.slimTaskExport) - a few
+         hundred KB instead of tens of MB. Without it, everything, as before. */
+      const slim = u.query.slim === '1';
+      const etag = 'W/"' + a.ingest.version + '-' + a.dwell.version + (slim ? '-s' : '') + '"';
       if(req.headers['if-none-match'] === etag){ res.writeHead(304, { ETag: etag }); res.end(); return; }
       /* This is the biggest thing the service sends - every row of every
          export, tens of megabytes - and every classic board on the floor
@@ -616,7 +620,7 @@ class Api {
          thread, and whoever asks while it is running waits for that one
          run instead of starting another. */
       {
-        let c = this._dataCache;
+        let c = (this._dataCache = this._dataCache || {})[slim ? 'slim' : 'full'];
         if(c && c.etag === etag){
           const gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
           if(gz && !c.gz && c.gzP) await c.gzP;
@@ -626,6 +630,8 @@ class Api {
         }
       }
       const body = a.ingest.payload();
+      if(slim && body.files && body.files.wh && Array.isArray(body.files.wh.data))
+        body.files = Object.assign({}, body.files, { wh: Object.assign({}, body.files.wh, { data: model.slimTaskExport(body.files.wh.data) }) });
       body.dwell = a.dwell.payload();
       body.status = this.statusPayload();
       /* what each area usually does an hour per picker, for the board to read
@@ -636,7 +642,7 @@ class Api {
       body.areaUsual = a.pickers ? a.pickers.areaUsual(14, todayK) : null;
       body.linesSeen = a.lines ? a.lines.payload() : null;
       {
-        const c = this._dataCache = { etag, raw: Buffer.from(JSON.stringify(body)), gz: null, gzP: null };
+        const c = this._dataCache[slim ? 'slim' : 'full'] = { etag, raw: Buffer.from(JSON.stringify(body)), gz: null, gzP: null };
         c.gzP = new Promise(done => zlib.gzip(c.raw, { level: 4 }, (e, b) => { if(!e) c.gz = b; done(); }));
         const gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
         if(gz) await c.gzP;

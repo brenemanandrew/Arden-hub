@@ -4306,7 +4306,8 @@ function diagSet(key, o){
 async function readReportFiles(){
   let payload;
   try{
-    const r = await fetch('/api/data', { cache:'no-store', headers: _etag ? { 'If-None-Match': _etag } : {} });
+    /* slim: the task export cut to the columns and PICK rows read here */
+    const r = await fetch('/api/data?slim=1', { cache:'no-store', headers: _etag ? { 'If-None-Match': _etag } : {} });
     if(r.status === 304){ _srvOk = true; renderStatusBar(); return; }
     if(!r.ok) throw new Error('HTTP ' + r.status);
     _etag = r.headers.get('ETag') || '';
