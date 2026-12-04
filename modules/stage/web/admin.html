@@ -26,6 +26,7 @@
       <button class="btn danger" id="bStop">STOP pull</button>
       <button class="btn" id="bProbe">Check SAP</button>
       <button class="btn" id="bWt" title="Run only the warehouse task export once and watch the Pull log">Test task pull</button>
+      <button class="btn" id="bWtc" title="Run only the confirmed-today task export once and watch the Pull log (WTC lines)">Test confirmed pull</button>
       <button class="btn" id="bPack" title="Export what is standing at the pack benches - the same handling unit report, asked for the PK bins">Pull pack benches</button>
       <button class="btn" id="bReread">Re-read folder</button>
     </div>
@@ -496,7 +497,7 @@ async function control(action){
 }
 $('bStart').onclick = () => control('start'); $('bStop').onclick = () => { if(confirm('Stop pulling from SAP?')) control('stop'); };
 $('bNow').onclick = () => control('pull-now'); $('bProbe').onclick = () => control('probe');
-$('bWt').onclick = () => { control('pull-wt'); document.querySelector('.tabs button[data-pane="log"]').click(); }; $('bPack').onclick = () => { control('pull-pack'); document.querySelector('.tabs button[data-pane="log"]').click(); }; $('bReread').onclick = () => control('reread');
+$('bWt').onclick = () => { control('pull-wt'); document.querySelector('.tabs button[data-pane="log"]').click(); }; $('bWtc').onclick = () => { control('pull-wtc'); document.querySelector('.tabs button[data-pane="log"]').click(); }; $('bPack').onclick = () => { control('pull-pack'); document.querySelector('.tabs button[data-pane="log"]').click(); }; $('bReread').onclick = () => control('reread');
 
 /* The one-time backfill. Progress arrives with the ordinary status
    payload, so nothing here needs its own stream. */

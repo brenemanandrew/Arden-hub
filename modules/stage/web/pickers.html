@@ -212,6 +212,7 @@
   #recCard .record{ overflow-x:auto; }
   #recCard .record td .w{ color:var(--ink-2); font-size:11px; }
   @media (max-width:820px){ .prow{ grid-template-columns:110px 1fr 100px; } #detail .grid2{ grid-template-columns:1fr; } .kpis{ grid-template-columns:repeat(2,1fr); } }
+  #areaSel.on{ border-color:var(--amber); color:var(--amber); font-weight:800; }
 </style>
 </head>
 <body>
@@ -235,6 +236,7 @@
           <button data-range="30">30 day</button>
         </div>
         <select class="dd" id="rangeShift" title="Which shift the range covers"><option value="all">All shifts</option></select>
+        <select class="dd" id="areaSel" title="Only the people who picked in one area - SLW for the production supply crew"><option value="">All areas</option></select>
       </div>
     </div>
     <div class="ctl">
@@ -456,8 +458,9 @@ async function load(){
     const q = 'days=' + (DAYS || 1) + (DAYS === 0 ? '&shift=live' : (!SCOPE && RSHIFT !== 'all' ? '&shift=' + encodeURIComponent(RSHIFT) : '')) + (OFFSET ? '&offset=' + OFFSET : '');
     const r = await fetch('/api/pickers?' + q, { cache: 'no-store' });
     if(!r.ok) throw new Error('HTTP ' + r.status);
-    REP = await r.json();
-    if(REP && REP.bands) BANDS = REP.bands;   // one definition, set on the picker page
+    RAW = await r.json();
+    if(RAW && RAW.bands) BANDS = RAW.bands;   // one definition, set on the picker page
+    REP = byArea(RAW);
     render();
   }catch(e){
     $('chart').innerHTML = '<div class="empty-big"><b>Cannot reach the service</b>Try again in a moment.</div>';
@@ -467,7 +470,32 @@ async function loadMode(){
   try{ const s = await (await fetch('/api/status', { cache:'no-store' })).json(); MODE = (s.server && s.server.mode) || 'host'; }catch(e){}
 }
 
+/* One area only: the people who picked in it, and the crew figures worked
+   out again over just them. The SLW crew is the reason - their picks are
+   their own area (SLW, production supply out of flow and static) - but it
+   works for any area. The choice is kept on this screen. */
+let RAW = null, AREA = '';
+try{ AREA = localStorage.getItem('slh-pick-area') || ''; }catch(e){}
+function byArea(rep){
+  if(!rep || !AREA || !Array.isArray(rep.people)) return rep;
+  const people = rep.people.filter(p => (p.byArea || {})[AREA] > 0);
+  const sum = k => people.reduce((t, p) => t + (+p[k] || 0), 0);
+  const picks = sum('total'), hours = sum('activeHours'), expected = sum('expected');
+  const summary = Object.assign({}, rep.summary || {}, { pickers: people.length, picks, hours: Math.round(hours * 10) / 10,
+    rate: hours > 0 ? Math.round(picks / hours * 10) / 10 : null, expected: Math.round(expected), pct: expected > 0 ? Math.round(picks / expected * 100) : null });
+  return Object.assign({}, rep, { people, summary, minor: (rep.minor || []).filter(p => (p.byArea || {})[AREA] > 0) });
+}
+function syncAreaSel(rep){
+  const sel = $('areaSel'); if(!sel || !rep) return;
+  const areas = (rep.areas || []).slice();
+  if(AREA && areas.indexOf(AREA) < 0) areas.push(AREA);
+  const want = '<option value="">All areas</option>' + areas.map(a => '<option value="' + esc(a) + '">' + esc(a) + '</option>').join('');
+  if(sel.innerHTML !== want) sel.innerHTML = want;
+  sel.value = AREA;
+  sel.classList.toggle('on', !!AREA);
+}
 function render(){
+  syncAreaSel(RAW);
   const rep = REP;
   if(!rep){ return; }
   $('stamp').textContent = rep.live ? (rep.live.label + ' since ' + hourLabel(rep.live.start) + ', live')
@@ -1268,6 +1296,7 @@ $('tableBtn').onclick = () => { SHOWTABLE = !SHOWTABLE; $('tableBtn').textConten
 document.querySelectorAll('#scope button').forEach(b => b.onclick = () => { SCOPE = b.dataset.scope; RANGE = null; syncState(); load(); });
 document.querySelectorAll('#range button').forEach(b => b.onclick = () => { RANGE = b.dataset.range; SCOPE = null; syncState(); load(); });
 $('rangeShift').onchange = () => { RSHIFT = $('rangeShift').value; if(!SCOPE) load(); };
+$('areaSel').onchange = () => { AREA = $('areaSel').value; try{ localStorage.setItem('slh-pick-area', AREA); }catch(e){} REP = byArea(RAW); render(); };
 document.querySelectorAll('#measure button').forEach(b => b.onclick = () => {
   MEASURE = b.dataset.measure; syncState();
   if(MEASURE === 'rate' && BASIS === 'recommended' && !REC) loadRec(true).then(render); else render();

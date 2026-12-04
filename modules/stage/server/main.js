@@ -141,6 +141,8 @@ async function main(){
     /* every read of the task export first adds what it holds to the
        memory, then comes back with what the memory holds that it lacks */
     ingest.augment = rows => { tasks.observe(rows, Date.now()); return tasks.augment(rows, Date.now()); };
+    /* and the confirmed-today export feeds the same memory */
+    ingest.observeConfirmed = rows => tasks.observe(rows, Date.now());
     const settings = new Settings(cfg, log);
     const puller = new Puller(cfg, log);
     const pickers = new Pickers(cfg, log);

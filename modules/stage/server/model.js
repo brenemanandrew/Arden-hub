@@ -49,7 +49,7 @@ function normCg(v){ return String(v == null ? '' : v).trim().replace(/^0+/, '');
    has no recommendation - too few hours ever land in it - and keeps what
    it had. Standards saved on the host always win over these, so this only
    decides what a copy with none typed starts from. */
-const DEFAULT_TARGETS = ['Flow = 37', 'Static = 30', 'P007 = 22', 'Grainger = 33',
+const DEFAULT_TARGETS = ['Flow = 37', 'Static = 30', 'SLW = 28', 'P007 = 22', 'Grainger = 33',
   'Cantilever = 13', 'Comp = 24', 'Warehouse Stock = 18', 'Other = 14'].join('\n');
 function parseTargets(text){
   const out = {};
@@ -320,13 +320,25 @@ function taskColumns(rows){
    packing code instead is what the packer figures are: a pack confirmation
    is a task with a name and a time like any other, and "lines an hour" is
    the same arithmetic whichever end of the floor it is done at. */
-function computePickers(rows, areaMapText, todayKey, lineKeys, shiftOf, acts){
+/* SLW, the production supply picks: which process types they are, which
+   areas they become SLW in, and what that area is called. Out of any other
+   area an SLW pick keeps that area (and its standard). */
+function slwRule(o){
+  if(!o) return null;
+  const types = String(o.procTypes == null ? '2100' : o.procTypes).split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
+  if(!types.length) return null;
+  const areas = String(o.areas == null ? 'Flow, Static' : o.areas).split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  return { types, areas, name: String(o.name || 'SLW').trim() || 'SLW' };
+}
+function computePickers(rows, areaMapText, todayKey, lineKeys, shiftOf, acts, slwOpt){
   const hIdx = headerIndex(rows, ['warehouse task'], 12);
   if(hIdx < 0) throw new Error('no Warehouse Task header');
   const H = norm(rows[hIdx]);
   const find = makeFinder(H);
   const cAct = find('activity'), cType = find('source storage type'), cStat = find('warehouse task status');
   const cWho = find('confirmed by'), cDate = find('confirmation date'), cTime = find('confirmation time');
+  const cProc = find('whse proc. type', 'warehouse process type');
+  const slw = cProc >= 0 ? slwRule(slwOpt) : null;
   if(cWho < 0 || cTime < 0) throw new Error('missing Confirmed By or Confirmation Time');
   /* A "line" is a delivery line. One line split across two bins makes two
      warehouse tasks, so counting distinct values of the chosen column(s) is
@@ -391,7 +403,8 @@ function computePickers(rows, areaMapText, todayKey, lineKeys, shiftOf, acts){
        its own with numbers that are exact rather than a share */
     const sub = starts ? (rec.shifts[starts(h)] || (rec.shifts[starts(h)] = blank(who))) : null;
     if(counted.indexOf(act) < 0){ other(rec, h, act); if(sub) other(sub, h, act); continue; }
-    const area = areaOf(cType >= 0 ? String(r[cType] == null ? '' : r[cType]).trim().toUpperCase() : '');
+    let area = areaOf(cType >= 0 ? String(r[cType] == null ? '' : r[cType]).trim().toUpperCase() : '');
+    if(slw && slw.areas.indexOf(String(area).toLowerCase()) >= 0 && slw.types.indexOf(String(r[cProc] == null ? '' : r[cProc]).trim().toUpperCase()) >= 0) area = slw.name;
     const key = lineCols.length ? lineCols.map(ci => String(r[ci] == null ? '' : r[ci]).trim()).join('\u0001') : '';
     bump(rec, h, area, key);
     if(sub) bump(sub, h, area, key);
@@ -461,4 +474,4 @@ function pickerDiag(rows, todayKey){
   return out;
 }
 
-module.exports = { DEFAULT_TARGETS, parseTargets, targetFor, parseExcelDate, parseExcelTime, binZone, normCg, dayKey, headerIndex, makeFinder, computeLanes, computeOrders, computeTasks, computeReplen, computePickers, pickMarks, taskColumns, pickerDiag, classifyHeader, norm };
+module.exports = { slwRule, DEFAULT_TARGETS, parseTargets, targetFor, parseExcelDate, parseExcelTime, binZone, normCg, dayKey, headerIndex, makeFinder, computeLanes, computeOrders, computeTasks, computeReplen, computePickers, pickMarks, taskColumns, pickerDiag, classifyHeader, norm };

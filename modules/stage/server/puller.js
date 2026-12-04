@@ -184,6 +184,9 @@ class Puller extends EventEmitter {
         /* never passed before, so the driver used its own 25,000 and no
            setting on this machine could move it */
         '/WtMaxRows:' + q(p.wtMaxRows == null ? 25000 : p.wtMaxRows),
+        /* the confirmed-today export, after the task export on every cycle */
+        '/WhConfFile:' + q(c.files.whc || 'WHTask Confirmed.XLSX'), '/WtConf:' + (p.wtConfirmed === false ? 0 : 1),
+        '/WtConfBackDays:' + q(p.wtConfBackDays || 21), '/WtConfFrom:' + q(p.wtConfFrom), '/WtConfTo:' + q(p.wtConfTo),
         '/BinPatterns:' + (p.binPatterns || []).join(','),
         /* a fresh SAP session on a schedule, and at once after SAP said it
            had no memory left, which is what used to end the pull overnight */
@@ -459,6 +462,7 @@ class Puller extends EventEmitter {
         this.emit('status');
         break;
       }
+      case 'wtc': this.log('confirmed today: ' + (+o.rows || 0).toLocaleString() + ' task(s) in the export'); break;
       case 'wtbig': {
         /* A one-time export - the backfill - is a different job with a
            different time limit, and it asks for wide windows on purpose.

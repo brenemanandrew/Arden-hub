@@ -21,7 +21,9 @@ const DEFAULTS = {
   port: 8480,
   host: '0.0.0.0',
   reportDir: APP_ROOT,
-  files: { stage: 'HU STAGING.XLSX', orders: 'Orders.XLSX', wh: 'WHTask.XLSX' },
+  /* whc: the second task export, everything confirmed today whatever day it
+     was created (production supply tasks are made days ahead of the pick) */
+  files: { stage: 'HU STAGING.XLSX', orders: 'Orders.XLSX', wh: 'WHTask.XLSX', whc: 'WHTask Confirmed.XLSX' },
   pull: {
     enabled: true,          // drive SAP from this PC. false = only read the folder
     driver: 'vbs',          // 'vbs' (cscript, what reaches SAP GUI on the floor PCs) or 'ps1'
@@ -51,6 +53,20 @@ const DEFAULTS = {
        thousand task rows a creation day, so six days of them is about a
        hundred thousand. */
     wtMaxRows: 120000,
+    /* The second task export, by CONFIRMATION date (3 Dec 2026). The first
+       one selects by creation date, and the SLW crew's production supply
+       tasks are created two to eight days before they are picked: on 2 Dec
+       the board counted 126 of their 371 picks. This one runs after it on
+       every cycle and asks for what was confirmed today; whatever it finds
+       is added to the task export before anything reads it.
+       wtConfBackDays opens the creation window wide so it decides nothing;
+       wtConfFrom / wtConfTo name the confirmation-date fields on the
+       selection screen when finding them by their label fails (blank =
+       find them). */
+    wtConfirmed: true,
+    wtConfBackDays: 21,
+    wtConfFrom: '',
+    wtConfTo: '',
     /* The delivery value off ECC, which EWM does not carry. Its own clock,
        and on by default since 28 Oct 2026: it needs an ECC session signed
        in on this PC beside the EWM one, and when that is not there the
@@ -112,6 +128,11 @@ const DEFAULTS = {
     activeMin: 30,        // a confirmation counts the person working for this long
     hide: '',             // comma separated user ids to leave off the board
     minPicks: 0,          // below this many picks a person is listed aside, not ranked
+    /* SLW: production supply picks (process type 2100). Picked out of the
+       flow and static racks they are their own area with their own standard
+       (SLW = 28 in the targets, Tim Bartlett's rate, 3 Dec 2026); out of
+       pallet land and anywhere else they keep that area's standard. */
+    slw: { procTypes: '2100', areas: 'Flow, Static', name: 'SLW' },
     lineKey: '',          // task column(s) identifying a delivery line; blank = a task is a line
     packActs: 'ZLOD',     // activity code(s) that are packing; blank turns the packer figures off
     dayHours: 6.5,        // true picking hours in a shift, breaks taken out

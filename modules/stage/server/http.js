@@ -737,6 +737,7 @@ class Api {
           case 'probe': pu.st.sap.at = null; pu.maybeProbe(); break;
           case 'takeover': if(this.app.cloud) this.app.cloud.takeover(); break;
           case 'pull-wt': if(!pu.runPart('wt')) return this.json(res, { error: 'a cycle is running; try again in a moment' }, 409); break;
+          case 'pull-wtc': if(!pu.runPart('wtc')) return this.json(res, { error: 'a cycle is running; try again in a moment' }, 409); break;
           /* The pack benches, which the staging pull never asks about: the
              same handling unit export with the PK bins instead of the
              lanes, into a file of its own. One SAP session drives both,

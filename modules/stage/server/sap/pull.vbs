@@ -77,6 +77,24 @@ Dim WtClearScreen : WtClearScreen = CLng(Arg("WtClearScreen", "1"))
 ' lands.
 Dim WtMaxRows   : WtMaxRows   = CLng(Arg("WtMaxRows", "25000"))
 Dim WtToDays    : WtToDays    = CLng(Arg("WtToDays", "0"))     ' window end, days back; 0 = today
+' ---- the second task export: everything CONFIRMED today ----------------
+' The export above selects by creation date. Production supply (SLW) tasks
+' are created days before anybody picks them - on 2 Dec 2026 only one of
+' Tim's crew's 371 picks had been created that day - so however wide that
+' window is made, some confirmations fall outside it. This one asks the
+' other question: what was confirmed today, whenever it was made. The
+' creation window is opened wide (WtConfBackDays) so it restricts nothing
+' that matters, and the confirmation date does the selecting.
+'
+' Which fields on the selection screen are the confirmation date is found
+' by the text SAP shows beside them. WtConfFrom / WtConfTo name them
+' outright when that guess is wrong; the log lists every field on the
+' screen whenever none is found.
+Dim WhConfFile     : WhConfFile     = Arg("WhConfFile", "WHTask Confirmed.XLSX")
+Dim WtConf         : WtConf         = CLng(Arg("WtConf", "0"))
+Dim WtConfBackDays : WtConfBackDays = CLng(Arg("WtConfBackDays", "21"))
+Dim WtConfFrom     : WtConfFrom     = Arg("WtConfFrom", "")
+Dim WtConfTo       : WtConfTo       = Arg("WtConfTo", "")
 Dim Recycle     : Recycle     = CLng(Arg("Recycle", "0"))      ' 1 = open a fresh session this cycle and close the old one
 Dim MemoryPopupSeen : MemoryPopupSeen = False
 Dim BinPatterns : BinPatterns = Arg("BinPatterns", "e*,I*,D8*,F*,TOTE*")
@@ -1491,6 +1509,201 @@ Function RunWhTask()
   RunWhTask = ExportGridTo(WhFile, ReportDir & "\" & OrdersFile)
 End Function
 
+' ---- confirmed today ---------------------------------------------------
+' "%_P_CODTFR_%_APP_%-TEXT" -> "P_CODTFR"; "S_CONF-LOW" -> "S_CONF"
+Function ParamOf(nm)
+  Dim s2, q
+  s2 = nm & ""
+  If Left(s2, 2) = "%_" Then s2 = Mid(s2, 3)
+  q = InStr(s2, "_%_") : If q > 0 Then s2 = Left(s2, q - 1)
+  q = InStr(s2, "-") : If q > 0 Then s2 = Left(s2, q - 1)
+  ParamOf = s2
+End Function
+' Every input on the selection screen, and every piece of text beside one.
+' A parameter's own label carries its name (%_P_X_%_APP_%-TEXT); a comment
+' line does not, so labels are kept with where they sit as well, and a
+' field without a named label takes the nearest one on its own row.
+Sub WalkInventory(el, fields, labs, depth)
+  On Error Resume Next
+  Dim kids, i, c, kind, nm, kCount, tx, tp, lf
+  If depth > 6 Then Exit Sub
+  Set kids = el.Children
+  If Err.Number <> 0 Then Err.Clear : Exit Sub
+  kCount = 0 : kCount = kids.Count
+  If Err.Number <> 0 Then Err.Clear : Exit Sub
+  For i = 0 To kCount - 1
+    Set c = kids.Item(i) : Err.Clear
+    kind = "" : kind = c.Type : Err.Clear
+    nm = "" : nm = c.Name : Err.Clear
+    If kind = "GuiCTextField" Or kind = "GuiTextField" Or kind = "GuiLabel" Then
+      If kind = "GuiLabel" Or InStr(nm, "%-TEXT") > 0 Or Left(nm, 2) = "%_" Or Left(nm, 2) = "%C" Then
+        tx = "" : tx = c.Text : Err.Clear
+        tp = 0 : tp = c.Top : Err.Clear
+        lf = 0 : lf = c.Left : Err.Clear
+        If Trim(tx & "") <> "" Then labs.Add labs.Count, Array(Trim(tx & ""), tp, lf, ParamOf(nm))
+      ElseIf Not fields.Exists(nm) And nm <> "" Then
+        fields.Add nm, c
+      End If
+    End If
+    WalkInventory c, fields, labs, depth + 1
+  Next
+  Err.Clear
+End Sub
+Function LabelFor(fld, nm, labs)
+  On Error Resume Next
+  Dim k, a, base, alt, best, bestGap, tp, lf, gap
+  LabelFor = ""
+  base = ParamOf(nm)
+  alt = ""
+  If UCase(Right(base, 2)) = "TO" Then alt = Left(base, Len(base) - 2) & "FR"
+  For Each k In labs.Keys
+    a = labs(k)
+    If UCase(a(3)) = UCase(base) Or (alt <> "" And UCase(a(3)) = UCase(alt)) Then LabelFor = a(0) : Exit Function
+  Next
+  tp = 0 : tp = fld.Top : Err.Clear
+  lf = 0 : lf = fld.Left : Err.Clear
+  best = "" : bestGap = 100000
+  For Each k In labs.Keys
+    a = labs(k)
+    If Abs(a(1) - tp) <= 6 And a(2) < lf Then
+      gap = lf - a(2)
+      If gap < bestGap Then bestGap = gap : best = a(0)
+    End If
+  Next
+  LabelFor = best
+End Function
+Function FindConfirmFields(ByRef fFrom, ByRef fTo, ByRef tFrom, ByRef tTo, ByRef inv)
+  On Error Resume Next
+  Dim fields, labs, k, c, lab, up, isConf, isTime, isTo
+  FindConfirmFields = False
+  Set fFrom = Nothing : Set fTo = Nothing : Set tFrom = Nothing : Set tTo = Nothing
+  inv = ""
+  Set fields = CreateObject("Scripting.Dictionary")
+  Set labs = CreateObject("Scripting.Dictionary")
+  WalkInventory session.findById("wnd[1]/usr"), fields, labs, 0
+  Err.Clear
+  For Each k In fields.Keys
+    Set c = fields(k)
+    lab = LabelFor(c, k, labs)
+    If inv <> "" Then inv = inv & ", "
+    inv = inv & k & IIf(lab <> "", " [" & lab & "]", "")
+    up = UCase(k)
+    If WtConfFrom <> "" Or WtConfTo <> "" Then
+      If UCase(WtConfFrom) = up Then Set fFrom = c
+      If UCase(WtConfTo) = up Then Set fTo = c
+    ElseIf InStr(up, "P_CDT") = 0 And InStr(up, "P_CTM") = 0 Then
+      isConf = InStr(LCase(lab), "confirm") > 0 Or InStr(up, "CODT") > 0 Or InStr(up, "CONF") > 0 Or InStr(up, "CFDT") > 0 Or InStr(up, "CNF") > 0
+      isTime = InStr(LCase(lab), "time") > 0 Or InStr(up, "TM") > 0 Or InStr(up, "TIM") > 0
+      isTo = Right(up, 2) = "TO" Or Right(up, 5) = "-HIGH"
+      If isConf Then
+        If isTime Then
+          If isTo Then
+            If tTo Is Nothing Then Set tTo = c
+          ElseIf tFrom Is Nothing Then
+            Set tFrom = c
+          End If
+        Else
+          If isTo Then
+            If fTo Is Nothing Then Set fTo = c
+          ElseIf fFrom Is Nothing Then
+            Set fFrom = c
+          End If
+        End If
+      End If
+    End If
+  Next
+  Err.Clear
+  FindConfirmFields = Not (fFrom Is Nothing)
+End Function
+Function IIf(cond, a, b)
+  If cond Then IIf = a Else IIf = b
+End Function
+
+Function RunWhTaskConfirmed()
+  On Error Resume Next
+  Dim tree, cands, ci, node, opened, g, want, taskCols, first, wtRows, wiped
+  Dim fF, fT, tF, tT, inv, d0, gotFr, gotTo
+  RunWhTaskConfirmed = False
+  Phase "confirmed tasks"
+  Set tree = GoToMonitorTree()
+  If tree Is Nothing Then ErrLog "WTC: could not get back to the monitor tree; skipping" : Exit Function
+  session.findById("wnd[0]").resizeWorkingPane 211, 28, False : Err.Clear
+  ExpandList tree, WtExpand
+  cands = ResolveCandidates(tree, WtNode, WtLabel, WtParent)
+  opened = False
+  For ci = 0 To UBound(cands)
+    node = cands(ci) : Err.Clear
+    ExpandParents tree, node
+    tree.selectedNode = node
+    tree.topNode = "C000000001" : Err.Clear
+    tree.doubleClickNode node
+    If Err.Number = 0 Then
+      SleepMs 1400
+      If Exists("wnd[1]/usr/ctxtP_CDTFR") Then opened = True : Exit For
+      DismissPopups
+      Set tree = GoToMonitorTree()
+      If tree Is Nothing Then ErrLog "WTC: lost the monitor tree while trying nodes" : Exit Function
+    End If
+    Err.Clear
+  Next
+  If Not opened Then Warn "WTC: the task selection screen did not open; no confirmed-today export this cycle" : Exit Function
+  wiped = ClearSelection("wnd[1]/usr")
+  If wiped <> "" Then Info "WTC: cleared what was left on the selection screen: " & wiped
+  If Not FindConfirmFields(fF, fT, tF, tT, inv) Then
+    Warn "WTC: found no confirmation-date field on the task selection screen, so nothing was exported. Fields on the screen: " & inv & ". Send this line, or name the fields in Settings (pull.wtConfFrom / pull.wtConfTo)."
+    Press "wnd[1]/tbar[0]/btn[12]"
+    DismissPopups
+    Exit Function
+  End If
+  ' the creation window opened wide, so it never decides anything
+  SetText "wnd[1]/usr/ctxtP_CDTFR", SapDate(DateAdd("d", -WtConfBackDays, Date))
+  SetText "wnd[1]/usr/ctxtP_CDTTO", SapDate(Date)
+  If Exists("wnd[1]/usr/ctxtP_CTMFR") Then SetText "wnd[1]/usr/ctxtP_CTMFR", "00:00:00"
+  SetTimeField "wnd[1]/usr/ctxtP_CTMTO", "23:59:59", "24:00:00"
+  d0 = SapDate(Date)
+  fF.Text = d0 : Err.Clear
+  If Not fT Is Nothing Then fT.Text = d0 : Err.Clear
+  If Not tF Is Nothing Then tF.Text = "00:00:00" : Err.Clear
+  If Not tT Is Nothing Then tT.Text = "23:59:59" : Err.Clear
+  gotFr = "" : gotFr = fF.Text : Err.Clear
+  gotTo = "(none)" : If Not fT Is Nothing Then gotTo = fT.Text : Err.Clear
+  Info "WTC: confirmed " & gotFr & " to " & gotTo & " in " & fF.Name & IIf(fT Is Nothing, "", "/" & fT.Name) & _
+       IIf(tF Is Nothing, "", ", times in " & tF.Name & IIf(tT Is Nothing, "", "/" & tT.Name)) & _
+       "; created from " & GetText("wnd[1]/usr/ctxtP_CDTFR") & " to " & GetText("wnd[1]/usr/ctxtP_CDTTO")
+  Info "WTC: selection screen, besides the dates: " & ScreenFilters("wnd[1]/usr")
+  Press "wnd[1]/tbar[0]/btn[8]"
+  SleepMs 1200
+  If SelectionStillOpen() Then
+    Warn "WTC: execute refused - " & StatusMsg() & ". Fields on the screen: " & inv
+    Press "wnd[1]/tbar[0]/btn[12]"
+    DismissPopups
+    Exit Function
+  End If
+  SleepMs 1800
+  DismissPopups
+  taskCols = Array("TANUM", "VLTYP", "TOSTAT", "WHO", "VLPLA")
+  Set g = Nothing
+  For Each want In taskCols
+    Set g = FindResultGrid("STATUS_PICKING", "FLGMOVE", want)
+    If Not g Is Nothing Then
+      If GridHasColumn(g, want) Then Exit For
+      Set g = Nothing
+    End If
+  Next
+  If g Is Nothing Then ErrLog "WTC: no warehouse task grid came back; leaving the previous file alone" : Exit Function
+  If GridHasColumn(g, "STATUS_PICKING") Or GridHasColumn(g, "FLGMOVE") Then ErrLog "WTC: that grid is the order or HU list; not exporting it" : Exit Function
+  wtRows = 0 : wtRows = g.RowCount : Err.Clear
+  Info "WTC: exporting " & wtRows & " confirmed task(s)"
+  Emit "{""t"":""wtc"",""rows"":" & wtRows & "}"
+  Err.Clear
+  first = g.ColumnOrder.Item(0)
+  g.setCurrentCell 0, first
+  g.contextMenu
+  g.selectContextMenuItem "&XXL"
+  If Err.Number <> 0 Then Warn "WTC: open export dialog FAILED: " & Err.Description : Err.Clear : Exit Function
+  RunWhTaskConfirmed = ExportGridTo(WhConfFile, ReportDir & "\" & OrdersFile)
+End Function
+
 ' ============================================================
 '  Actions
 ' ============================================================
@@ -1505,7 +1718,7 @@ Function AttachAndPick()
   EmitSap 1, Tcode(), WindowTitle()
 End Function
 
-Dim rc, tree, keys, n, i, k, txt, pk, nodes, okHU, okOrd, okWT, scr, t
+Dim rc, tree, keys, n, i, k, txt, pk, nodes, okHU, okOrd, okWT, okWTC, scr, t
 Select Case Action
   Case "probe"
     rc = AttachAndPick()
@@ -1574,6 +1787,22 @@ Select Case Action
     Info "task pull done: " & okWT
     If Not okWT Then Fail "the warehouse task export did not succeed; see the lines above" : WScript.Quit 1
     WScript.Quit 0
+  ' The confirmed-today export on its own, for trying it out from Settings
+  ' without waiting for a cycle.
+  Case "wtc"
+    Phase "attaching"
+    SuppressExcelFormatWarning
+    rc = AttachAndPick()
+    If rc <> 0 Then WScript.Quit rc
+    DismissPopups
+    Set t = GoToMonitorTree()
+    If t Is Nothing Then Fail "could not reach the warehouse monitor" : WScript.Quit 4
+    okWTC = RunWhTaskConfirmed()
+    DismissPopups
+    Phase "done"
+    Info "confirmed task pull done: " & okWTC
+    If Not okWTC Then Fail "the confirmed-today export did not succeed; see the lines above" : WScript.Quit 1
+    WScript.Quit 0
   ' The handling unit export on its own. Same screen, same grid - what
   ' changes is which bins are asked for and which file it lands in, both
   ' of which are already switches. Run it with /BinPatterns:PK* and a
@@ -1616,10 +1845,16 @@ Select Case Action
     SleepMs SwitchMs
     okWT = RunWhTask()
     DismissPopups
+    okWTC = False
+    If WtConf <> 0 Then
+      SleepMs SwitchMs
+      okWTC = RunWhTaskConfirmed()
+      DismissPopups
+    End If
     If MemoryPopupSeen Then RecycleSession "SAP reported no memory available"
     KeepAwake
     Phase "done"
-    Info "cycle done: HU=" & okHU & " orders=" & okOrd & " tasks=" & okWT
+    Info "cycle done: HU=" & okHU & " orders=" & okOrd & " tasks=" & okWT & IIf(WtConf <> 0, " confirmed=" & okWTC, "")
     If Not (okHU Or okOrd Or okWT) Then Fail "no export succeeded this cycle" : WScript.Quit 1
     WScript.Quit 0
 End Select

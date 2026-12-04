@@ -77,7 +77,8 @@ class Ingest extends EventEmitter {
     let names = [];
     try{ names = fs.readdirSync(dir); }catch(e){ return null; }
     const pat = kind === 'stage' ? /staging/i : kind === 'orders' ? /order/i : /^(wh ?task|whse ?task|warehouse ?task)/i;
-    const cands = names.filter(n => pat.test(n) && /\.(xlsx|xls|csv|txt)$/i.test(n) && !/^~\$/.test(n))
+    /* the confirmed-today export starts the same way and is never the task export itself */
+    const cands = names.filter(n => pat.test(n) && !(kind === 'wh' && /confirm/i.test(n)) && /\.(xlsx|xls|csv|txt)$/i.test(n) && !/^~\$/.test(n))
       .sort((a, b) => (/\.xlsx?$/i.test(a) ? 0 : 1) - (/\.xlsx?$/i.test(b) ? 0 : 1));
     for(const n of cands){
       try{ const p = path.join(dir, n); const st = fs.statSync(p); if(st.isFile()) return { path: p, name: n, st }; }catch(e){}
@@ -98,6 +99,7 @@ class Ingest extends EventEmitter {
         for(const kind of ['stage', 'orders', 'wh']){
           if(this.readOne(kind)) changed = true;
         }
+        if(this.readConfirmed()) changed = true;
       }
     }catch(e){ this.log('ingest error: ' + (e && e.message)); }
     this.reading = false;
@@ -166,6 +168,29 @@ class Ingest extends EventEmitter {
     }
     this.files[kind] = rec;
     return true;
+  }
+  /* The second task export: what was confirmed today, whatever day the task
+     was created. It is not a file of its own to any reader. Its rows go into
+     the memory of confirmations (tasks.js) and come out again through the
+     same augment every read of the task export already goes through, so the
+     board, the picker page, the shift report and the cloud copy see one task
+     export with them in. True when it added something. */
+  readConfirmed(){
+    const name = (this.cfg.get().files || {}).whc || 'WHTask Confirmed.XLSX';
+    const p = path.join(this.reportDir, name);
+    let st; try{ st = fs.statSync(p); }catch(e){ return false; }
+    const c = this.confirmed || (this.confirmed = { mtime: null, size: null, rows: 0, added: 0, at: null });
+    if(c.mtime === st.mtimeMs && c.size === st.size) return false;
+    c.mtime = st.mtimeMs; c.size = st.size; c.at = Date.now();
+    if(!st.size || !this.observeConfirmed) return false;
+    let rows;
+    try{ rows = rowsFromBuffer(fs.readFileSync(p), name); }
+    catch(e){ c.mtime = null; this.log('confirmed tasks: could not read ' + name + ' yet: ' + e.message); return false; }
+    if(model.classifyHeader(rows) !== 'wh' && model.headerIndex(rows, ['warehouse task'], 12) < 0){ this.log('confirmed tasks: ' + name + ' is not a warehouse task export; ignored'); return false; }
+    c.rows = Math.max(0, rows.length - 1);
+    const grew = !!this.observeConfirmed(rows);
+    this.log('confirmed tasks: read ' + name + ' (' + c.rows + ' rows)' + (grew ? ', some of them new to the task export' : ''));
+    return grew;
   }
   derive(){
     const d = { at: Date.now(), lanes: null, orders: null, errors: {} };

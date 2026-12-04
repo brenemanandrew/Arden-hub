@@ -332,7 +332,10 @@ class Pickers {
   settings(){
     const s = this.override || (this.cfg.get().pickers) || {};
     return {
-      targets: parseTargets(s.targets || DEFAULT_TARGETS),
+      /* a host that saved its own standards before SLW existed still gets
+         SLW's, rather than every SLW pick being judged at "Other" */
+      targets: Object.assign({ slw: 28 }, parseTargets(s.targets || DEFAULT_TARGETS)),
+      slw: s.slw || { procTypes: '2100', areas: 'Flow, Static', name: 'SLW' },
       targetsText: s.targets || DEFAULT_TARGETS,
       windowMin: Math.max(5, s.activeMin || 30),
       hide: String(s.hide || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean),
@@ -400,7 +403,7 @@ class Pickers {
     const st = this.settings();
     const areaMap = String(areaMapText || '').trim() || DEFAULT_WT_AREAS;
     let raw;
-    try{ raw = model.computePickers(rows, areaMap, todayKey, st.lineKey, h => schedule.shiftAt(st.sched, todayKey, h).name); }
+    try{ raw = model.computePickers(rows, areaMap, todayKey, st.lineKey, h => schedule.shiftAt(st.sched, todayKey, h).name, null, st.slw); }
     catch(e){ return false; }
     if(!raw || !Object.keys(raw).length) return false;
     const shape = schedule.dayShape(st.sched, todayKey);
