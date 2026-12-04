@@ -1238,6 +1238,31 @@ Function SapDate(d)
     SapDate = Right("0" & Month(d), 2) & "/" & Right("0" & Day(d), 2) & "/" & Year(d)
   End If
 End Function
+' The task selection screen keeps what was last typed into it for the rest
+' of the SAP session, and both task pulls use it: the confirmed-today pull
+' fills in the confirmation dates, the ordinary task pull must not inherit
+' them (it would come back with only today's confirmed tasks and none of the
+' open ones). So each pull puts these back the way the screen starts:
+' confirmation dates empty, times 00:00:00, Confirmed by empty (4 Dec 2026:
+' a stray date left in Confirmed by by an earlier test emptied every run).
+Function ResetConfirmBoxes()
+  Dim ids, i, id, was, said
+  said = ""
+  ids = Array("S_CONFBY-LOW", "S_CONFBY-HIGH", "P_CODFR", "P_CODTO", "P_COTFR", "P_COTTO")
+  For i = 0 To UBound(ids)
+    id = "wnd[1]/usr/ctxt" & ids(i)
+    If Not Exists(id) Then id = "wnd[1]/usr/txt" & ids(i)   ' a name field may be a plain text box
+    If Exists(id) Then
+      was = GetText(id)
+      If Left(ids(i), 5) = "P_COT" Then
+        If was <> "00:00:00" And was <> "" Then SetText id, "00:00:00" : said = said & IIf(said = "", "", ", ") & ids(i) & " was " & was
+      ElseIf was <> "" Then
+        SetText id, "" : said = said & IIf(said = "", "", ", ") & ids(i) & " was " & was
+      End If
+    End If
+  Next
+  ResetConfirmBoxes = said
+End Function
 Sub SetTimeField(fieldId, firstTry, fallback)
   Dim got
   SetText fieldId, firstTry
@@ -1427,6 +1452,8 @@ Function RunWhTask()
     ErrLog "WT: no task export this cycle. Tried " & (UBound(cands) + 1) & " node(s): " & tried & ". None of them opened a task selection screen. The task node in Settings should be a node actually named Warehouse Task - on this monitor the one that works sits under Outbound Delivery Order > Warehouse Order. Admin > Monitor tree has a 'use for tasks' button on each of them."
     Exit Function
   End If
+  Dim reset0 : reset0 = ResetConfirmBoxes()
+  If reset0 <> "" Then Info "WT: put the confirmation boxes back to empty: " & reset0
   If WtClearScreen <> 0 Then
     Dim wiped
     wiped = ClearSelection("wnd[1]/usr")
@@ -1716,6 +1743,8 @@ Function RunWhTaskConfirmed()
   If Not opened Then Warn "WTC: the task selection screen did not open; no confirmed-today export this cycle" : Exit Function
   wiped = ClearSelection("wnd[1]/usr")
   If wiped <> "" Then Info "WTC: cleared what was left on the selection screen: " & wiped
+  wiped = ResetConfirmBoxes()
+  If wiped <> "" Then Info "WTC: put the confirmation boxes back to empty first: " & wiped
   Dim foundConf : foundConf = FindConfirmFields(fF, fT, tF, tT, inv)
   Info "WTC: inputs on the screen: " & inv
   If Not foundConf Then
