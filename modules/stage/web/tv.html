@@ -75,9 +75,7 @@
   #offline{ display:none; position:absolute; left:50%; top:70px; transform:translateX(-50%); background:var(--crit); color:#fff; font-size:20px; font-weight:800; padding:10px 22px; border-radius:8px; pointer-events:none; z-index:30; box-shadow:0 8px 24px rgba(0,0,0,.4); }
   body.offline #offline{ display:block; }
   body.offline #stage > :not(#offline){ opacity:.6; }
-  .bar .btn{ font-size:12px; }
   #key{ display:flex; gap:14px; align-items:center; font-size:12px; color:#c3c2b7; margin-left:6px; }
-  .bar nav a{ font-size:13px; margin-left:12px; }
   #key i{ display:inline-block; width:14px; height:14px; border-radius:3px; margin-right:5px; vertical-align:-3px; }
   #key .k-open i{ border:2px dashed var(--open-ink); }
   #key .k-fresh i{ background:var(--fresh); } #key .k-aging i{ background:var(--warn); } #key .k-late i{ background:var(--crit); }
@@ -86,7 +84,7 @@
 </head>
 <body class="dark" data-default-dark>
 <div id="stage">
-  <div class="bar" data-page="tv" data-tools="reset,layout,mode" data-feed data-clock data-key></div>
+  <div class="bar" data-page="tv" data-tools="reset,layout,mode" data-feed data-clock data-key data-compact></div>
   <div class="dock" id="dock"></div>
   <div class="tiles kpis" id="kpis"></div>
   <div id="main">
@@ -126,7 +124,7 @@ function tile(id, label, val, sub, subCls, meterPct, meterCls, extraCls){
 }
 window.renderBoard = function(m){
   const s = m.summary, p = m.pace, f = H.feedState(m.feed), t = m.thresholds;
-  $('title').innerHTML = H.esc(m.title).replace(/health/i, '<b>$&</b>');
+  $('title').innerHTML = H.esc(m.title).replace(/(\S+)\s*$/, '<b>$1</b>');   // the last word lit, as on every page
   $('feed').className = 'feed ' + f.cls; $('feedText').innerHTML = H.esc(f.text) + (m.feed.testMode ? ' <span class="test">TEST ' + H.esc(m.feed.testMode) + '</span>' : '');
   $('key').innerHTML = '<span class="k-open"><i></i>open</span><span class="k-fresh"><i></i>under ' + Math.round(t.yellowMin / 60 * 10) / 10 + ' h</span><span class="k-aging"><i></i>' + Math.round(t.yellowMin / 60 * 10) / 10 + '&ndash;' + Math.round(t.redMin / 60 * 10) / 10 + ' h</span><span class="k-late"><i></i>over ' + Math.round(t.redMin / 60 * 10) / 10 + ' h</span><span class="k-exc"><i></i>exception</span>';
   const byBin = {}; m.lanes.concat(m.hospital).forEach(l => { byBin[l.bin] = l; });

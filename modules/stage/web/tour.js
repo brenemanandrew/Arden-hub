@@ -40,7 +40,18 @@
   ];
 
   const TOURS = {
+    /* the front page (overview.html): every card opens the page behind it */
     home: [
+      { sel: '#cShip', title: 'Orders shipped', text: 'Orders whose totes left a staging lane today. Tap it for the Floor TV.' },
+      { sel: '#cPick', title: 'Picks completed', text: 'Pick tasks confirmed this shift against the day\'s goal. The face follows where the shift is heading. Tap it for picker performance.' },
+      { sel: '#cProg', title: 'In progress', text: 'Orders sitting in the staging lanes, split at 4 hours by their oldest tote. Tap it for the ops view.' },
+      { sel: '#cRepl', title: 'Replenishment', text: 'Replens open and complete today. The rings are the crew\'s rate against the standard: outer for forward pick, inner for P007.' },
+      { sel: '#cLanes', title: 'Staging lanes', text: 'Every lane as a box, coloured by the age of its oldest tote. Tap a lane for its orders.' },
+      { sel: '#cNext', title: 'Next up', text: 'What to clear next, oldest first, and the exceptions someone has to go and fix, with the other lanes each order is in.' },
+      { sel: '#cPickOps', title: 'Pick and pack', text: 'Pick lines and pack lines in each hour of the shift, on the same scale, so you can see whether pack is keeping up.' },
+      { sel: '#cMonths', title: 'Months', text: 'Each month\'s picks against what those hours should have produced at standard.' }
+    ],
+    summary: [
       { sel: '#kShipped', title: 'Shipped today', text: 'What has gone out the door so far today.' },
       { sel: '#kReady', title: 'Ready to ship', text: 'What is staged and waiting for a truck right now.' },
       { sel: '#kLate', title: 'Over 3 hours', text: 'Staged work that has been waiting more than three hours. This is the one to drive down.' },

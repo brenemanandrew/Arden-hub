@@ -66,7 +66,7 @@
     const nav = NAV.map(n => {
       if(n.items){
         const here = n.items.some(i => i[2] === page);
-        return '<div class="dd' + (here ? ' on' : '') + '"><a href="#" class="top ib" role="button" aria-haspopup="true" aria-expanded="false" title="' + n.label + '">' + I[n.key] + '<span>' + n.label + '</span><i>&#9662;</i></a>' +
+        return '<div class="dd' + (here ? ' on' : '') + '"><a href="#" class="ddt ib" role="button" aria-haspopup="true" aria-expanded="false" title="' + n.label + '">' + I[n.key] + '<span>' + n.label + '</span><i>&#9662;</i></a>' +
           '<div class="menu">' + n.items.map(i =>
             '<a href="' + i[0] + '"' + (i[2] === page ? ' class="on"' : '') + (i[4] === 'host' ? ' data-host-only' : '') + '>' + i[1] + '<small>' + i[3] + '</small></a>').join('') +
           '</div></div>';
@@ -94,17 +94,17 @@
         /* what a page adds for itself - layout, what the lanes show, its own
            thresholds - folds into one menu rather than three more buttons;
            with those loose, the Ops bar wrapped to two lines on a laptop */
-        (pageTools.length ? '<div class="dd tool"><a href="#" class="btn bartool top" role="button" aria-haspopup="true" aria-expanded="false">This screen<i>&#9662;</i></a><div class="menu">' + pageTools.join('') + '</div></div>' : '') +
+        (pageTools.length ? '<div class="dd tool"><a href="#" class="btn bartool ddt" role="button" aria-haspopup="true" aria-expanded="false">This screen<i>&#9662;</i></a><div class="menu">' + pageTools.join('') + '</div></div>' : '') +
       '</div>' +
       '<div class="gap"></div>' +
       '<nav>' + nav + '</nav>' +
       ('clock' in d ? '<div class="clock" id="clock"></div>' : '');
     /* a tap opens a menu and holds it; a tap anywhere else, or Escape, lets go */
-    bar.querySelectorAll('.dd > .top').forEach(t => {
+    bar.querySelectorAll('.dd > .ddt').forEach(t => {
       t.addEventListener('click', e => {
         e.preventDefault();
         const dd = t.parentNode, open = dd.classList.contains('open');
-        bar.querySelectorAll('.dd.open').forEach(o => { o.classList.remove('open'); o.querySelector('.top').setAttribute('aria-expanded', 'false'); });
+        bar.querySelectorAll('.dd.open').forEach(o => { o.classList.remove('open'); o.querySelector('.ddt').setAttribute('aria-expanded', 'false'); });
         if(!open){ dd.classList.add('open'); t.setAttribute('aria-expanded', 'true'); }
       });
     });
@@ -125,6 +125,9 @@
       paint();
     }
     document.addEventListener('keydown', e => { if(e.key === 'Escape') bar.querySelectorAll('.dd.open').forEach(o => o.classList.remove('open')); });
+    /* the feed's words are cut short on a narrower screen; the whole of it is on hover */
+    const ft = bar.querySelector('#feedText');
+    if(ft && window.MutationObserver) new MutationObserver(() => { ft.parentNode.title = ft.textContent.trim(); }).observe(ft, { childList: true, characterData: true, subtree: true });
   }
   document.querySelectorAll('.bar[data-page]').forEach(renderBar);
   /* the tour, loaded after the bar exists and never in the way of the page:

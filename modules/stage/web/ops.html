@@ -131,7 +131,7 @@ function tile(label, val, sub, subCls, meterPct, meterCls, cls){
 window.renderBoard = function(m){
   tileN = 0;
   const s = m.summary, p = m.pace, f = H.feedState(m.feed);
-  $('title').innerHTML = H.esc(m.title).replace(/health/i, '<b>$&</b>');
+  $('title').innerHTML = H.esc(m.title).replace(/(\S+)\s*$/, '<b>$1</b>');   // the last word lit, as on every page
   $('feed').className = 'feed ' + f.cls; $('feedText').innerHTML = H.esc(f.text) + (m.feed.testMode ? ' <span class="test">TEST ' + H.esc(m.feed.testMode) + '</span>' : '');
   const goalPct = p.goal ? p.ordersClearedToday / p.goal * 100 : null;
   const lateH = Math.round(m.thresholds.lateMin / 60);

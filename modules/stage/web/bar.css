@@ -1,0 +1,154 @@
+/* The top bar and the guided tour: the same on every page, the front page
+   included. board2.css pulls this in for the pages built on it; the front
+   page (overview.html), which draws its own stage, links it on its own -
+   so there is one bar, not a lookalike that drifts.
+   Colours are the page's roles, with a fallback for a page that names its
+   own roles differently. */
+.bar{ --amber:#FFC000; }
+
+/* ---------- top bar (every page) ---------- */
+/* one bar everywhere: same order of parts, wraps onto a second line on a
+   narrow window instead of overflowing */
+.bar{ display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; background:#000; color:#fff; padding:6px 22px; min-height:56px; }
+.bar .title{ font-weight:800; letter-spacing:.06em; font-size:22px; text-transform:uppercase; white-space:nowrap; }
+.bar .title b{ color:var(--amber); }
+.bar .sub{ color:#c3c2b7; font-size:15px; }
+.bar .grow{ flex:1; }
+.bar nav a{ color:#c3c2b7; text-decoration:none; font-weight:700; margin-left:16px; font-size:14px; }
+.bar nav a.on, .bar nav a:hover{ color:var(--amber); }
+.bar .clock{ font-size:22px; font-weight:700; font-variant-numeric: tabular-nums; }
+.bar > *{ flex:0 0 auto; white-space:nowrap; }
+.bar .grow{ flex:1 1 0; min-width:8px; }
+.bar .tools{ display:flex; gap:6px; align-items:center; }
+.bar .tools .btn{ white-space:nowrap; font-size:12px; padding:5px 9px; margin-left:0; }
+.bar .feed{ white-space:nowrap; }
+.bar #key, .bar #key span{ white-space:nowrap; }
+.bar .logo{ height:34px; width:auto; display:block; }
+.bar .logo-link{ display:flex; align-items:center; margin-right:-4px; }
+.bar nav{ display:flex; align-items:center; }
+/* the gap between what acts on this screen and where else to go */
+.bar .gap{ width:14px; flex:0 0 14px; }
+/* menus in the bar: a label with a small arrow, a dark panel beneath */
+.bar .dd{ position:relative; }
+.bar nav .dd{ margin-left:16px; }
+.bar .dd > .ddt{ margin-left:0; display:inline-flex; align-items:center; gap:4px; cursor:pointer; }
+.bar .dd > .ddt i{ font-style:normal; font-size:11px; opacity:.8; }
+.bar nav .dd.on > .ddt{ color:var(--amber); }
+.bar .dd .menu{ display:none; position:absolute; top:calc(100% + 8px); left:-8px; min-width:250px; z-index:60;
+  background:#111; border:1px solid #333; border-radius:10px; padding:6px 0; box-shadow:0 12px 30px rgba(0,0,0,.5); white-space:normal; }
+.bar .dd.open .menu{ display:block; }
+@media (hover:hover){ .bar .dd:hover .menu{ display:block; } }
+.bar .dd .menu::before{ content:''; position:absolute; top:-9px; left:0; right:0; height:10px; }   /* no gap to fall through on the way down */
+.bar .dd .menu a, .bar .dd .menu button{ display:block; width:100%; text-align:left; margin:0; padding:9px 16px; font:inherit; font-size:14px; font-weight:700; color:#eee; background:none; border:0; cursor:pointer; text-decoration:none; }
+.bar .dd .menu a small{ display:block; font-size:12px; font-weight:600; color:#8a9299; margin-top:1px; }
+.bar .dd .menu a:hover, .bar .dd .menu button:hover, .bar .dd .menu a.on{ color:var(--amber); background:#1a1a1a; }
+.bar .dd .menu a.on small{ color:#b08a1f; }
+/* the page's own menu sits with the tools, so it looks like one of them */
+.bar .tools .dd.tool > .ddt{ margin-left:0; }
+/* Host or viewer, said once, beside the title. The word is the fact anybody
+   asking "which one am I looking at" wants, and it is the same fact the body
+   class carries, so the two can never disagree. */
+.bar .mode{ font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; padding:3px 8px; border-radius:999px;
+  border:1px solid var(--hair, #2c2c2a); color:var(--muted, #898781); background:var(--surface, #1a1a19); white-space:nowrap; }
+.bar .mode:empty{ display:none; }
+body.cloud .bar .mode{ color:var(--amber); border-color:var(--amber); }
+/* the second pill: host view is on for this screen, click to leave it */
+.bar .mode.hostview{ font:inherit; font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase;
+  cursor:pointer; color:var(--ink-2, #c3c2b7); border-color:var(--hair, #2c2c2a); background:var(--surface, #1a1a19); }
+.bar .mode.hostview:hover{ border-color:var(--amber); color:var(--amber); }
+/* A laptop is narrower than a wall. Under 1400px the bar gives up what it
+   can spare: the gaps between its parts, and the subtitle, which only ever
+   repeats the menu item already lit. Under 1300px the title comes down a
+   size and the feed pill keeps its dot but drops its words. The bar stays on
+   one line down to a 1280 laptop; below that it wraps, which is a phone's
+   job anyway. */
+@media (max-width:1400px){
+  .bar{ gap:8px 11px; }
+  .bar .sub{ display:none; }
+  .bar nav a, .bar nav .dd{ margin-left:11px; }
+  .bar nav a, .bar nav .dd > .ddt{ font-size:13px; }
+}
+@media (max-width:600px){
+  .bar{ padding:8px 10px; gap:6px 8px; }
+  .bar .title{ font-size:16px; letter-spacing:.02em; }
+  .bar .logo, .bar .logo-link img{ height:26px; }
+  .bar .clock, .bar .sub, .bar .key{ display:none; }
+  .bar .mode{ font-size:10px; padding:2px 6px; }
+  .bar .tools{ gap:4px; }
+  .bar .tools .btn{ padding:4px 7px; font-size:11px; }
+  .bar nav a, .bar nav .dd{ margin-left:8px; }
+  .bar nav a small, .bar nav .dd .menu a small{ display:none; }
+}
+@media (max-width:1300px){
+  .bar .title{ font-size:18px; }
+  .bar .feed #feedText{ display:none; }
+  .bar .tools .btn{ padding:5px 7px; }
+}
+.bar .tools a.btn{ line-height:normal; }
+/* The bar's places to go are buttons: an icon with its name under the
+   cursor and beside it when there is room. One shape for all of them, so
+   the eye finds the row and not six different links. */
+.bar nav .ib, .bar .ib{ display:inline-flex; align-items:center; gap:7px; margin-left:8px; padding:6px 10px; border-radius:7px;
+  border:1px solid #2a2a2a; background:#141414; color:#d6d5cc; font:inherit; font-size:13px; font-weight:700; text-decoration:none;
+  cursor:pointer; line-height:1; white-space:nowrap; }
+.bar .ib svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:0 0 auto; }
+.bar .ib:hover, .bar .ib.on, .bar nav .dd.on > .ddt.ib{ color:var(--amber); border-color:#4a3d10; background:#1c1a12; }
+.bar nav .dd{ margin-left:0; }
+.bar .dd > .ddt.ib i{ margin-left:-2px; }
+.bar .live{ display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%; border:1px solid #2a2a2a; background:#141414; margin-right:2px; }
+.bar .live .d{ width:14px; height:14px; border-radius:50%; background:#555; transition:background .3s; }
+.bar .live.ok .d{ background:var(--good, #0ca30c); box-shadow:0 0 10px var(--good, #0ca30c); animation:livepulse 2.4s ease-in-out infinite; }
+.bar .live.warn .d{ background:var(--warn, #fab219); box-shadow:0 0 8px var(--warn, #fab219); }
+.bar .live.bad .d{ background:var(--crit, #d03b3b); box-shadow:0 0 8px var(--crit, #d03b3b); }
+@keyframes livepulse{ 0%,100%{ opacity:1; } 50%{ opacity:.55; } }
+@media (max-width:1180px){ .bar .ib span{ display:none; } .bar .ib{ padding:6px 8px; } }
+
+.btn.bulb{ background:#222; color:#aaa; border-color:#444; padding:4px 8px; line-height:0; margin-left:14px; }
+.btn.bulb .glass{ fill:none; stroke:currentColor; stroke-width:1.8; }
+.btn.bulb.lit{ color:var(--amber); border-color:var(--amber); }
+.btn.bulb.lit .glass{ fill:var(--amber); stroke:var(--amber); }
+.btn.bulb:hover{ color:var(--amber); border-color:var(--amber); }
+.btn.theme, .btn.bartool{ background:#222; color:#ddd; border-color:#444; margin-left:14px; }
+.btn.theme:hover, .btn.bartool:hover{ color:var(--amber); border-color:var(--amber); }
+.feed{ display:inline-flex; align-items:center; gap:8px; font-size:14px; color:#c3c2b7; }
+.feed .d{ width:12px; height:12px; border-radius:50%; background:var(--muted, #898781); }
+.feed.ok .d{ background:var(--good, #0ca30c); } .feed.warn .d{ background:var(--warn, #fab219); } .feed.bad .d{ background:var(--crit, #d03b3b); }
+.feed .test{ background:var(--amber); color:#000; font-weight:800; padding:2px 8px; border-radius:4px; font-size:12px; }
+
+/* Room on one line (4 Dec 2026). The plain buttons - Home, Help, Settings,
+   Tour, Full screen - are known by their icon and named on hover; the two
+   menus keep their words, since an arrow alone says nothing about what is
+   in it. Below 1900px that is enough for every page to stay on one line,
+   and below 1500px the feed keeps its dot and drops its words (the live
+   circle says the same thing). A page drawn on a fixed stage that is busy
+   up top (the Floor TV) asks for the compact bar at any width. */
+@media (max-width:1900px){ .bar nav > .ib > span{ display:none; } .bar nav > .ib{ padding:6px 8px; } }
+.bar[data-compact] nav > .ib > span{ display:none; }
+.bar[data-compact] nav > .ib{ padding:6px 8px; }
+.bar[data-compact] .feed #feedText{ display:none; }
+@media (max-width:1500px){ .bar .feed #feedText{ display:none; } }
+@media (max-width:1700px){ .bar .sub{ display:none; } }   /* it repeats the lit menu item */
+.bar .feed #feedText{ max-width:340px; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:1900px){ .bar .feed #feedText{ max-width:170px; } }   /* the whole message is on hover */
+.bar .sub{ margin:0; }
+body.cloud:not(.hostview) .bar [data-host-only]{ display:none !important; }
+
+/* ---------- the guided tour (tour.js) ---------- */
+.tour{ position:fixed; inset:0; z-index:100000; }
+.tour-spot{ position:fixed; border-radius:10px; border:2px solid var(--amber); box-shadow:0 0 0 9999px rgba(8,8,10,.66);
+            transition:left .25s ease, top .25s ease, width .25s ease, height .25s ease; pointer-events:none; box-sizing:border-box; }
+.tour-bubble{ position:fixed; box-sizing:border-box; background:var(--tile, #1a1a19); color:var(--ink); border:1px solid var(--amber);
+              border-radius:12px; padding:14px 16px 12px; box-shadow:0 10px 40px rgba(0,0,0,.5);
+              font:400 14px/1.45 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; text-align:left; }
+.tour-bubble b{ display:block; font-size:16px; font-weight:800; }
+.tour-bubble p{ margin:6px 0 12px; color:var(--ink); }
+.tour-count{ color:var(--muted, #898781); font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; margin-bottom:2px; }
+.tour-row{ display:flex; align-items:center; gap:8px; }
+.tour-grow{ flex:1 1 auto; }
+.tour-btn{ font:700 13px/1 system-ui, "Segoe UI", sans-serif; height:34px; min-width:60px; padding:0 12px; border-radius:7px; cursor:pointer;
+           background:transparent; color:var(--ink); border:1px solid var(--axis, #383835); }
+.tour-btn:hover{ border-color:var(--amber); }
+.tour-btn.primary{ background:var(--amber); color:#000; border-color:var(--amber); }
+/* the bar is tight on a laptop: the tour button keeps its icon and drops its word first */
+@media (max-width:1500px){ .bar #tourBtn span{ display:none; } }
+@media print{ .tour{ display:none !important; } }
