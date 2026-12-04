@@ -1758,8 +1758,12 @@ Function RunWhTaskConfirmed()
   SetText "wnd[1]/usr/ctxtP_CDTTO", SapDate(Date)
   If Exists("wnd[1]/usr/ctxtP_CTMFR") Then SetText "wnd[1]/usr/ctxtP_CTMFR", "00:00:00"
   SetTimeField "wnd[1]/usr/ctxtP_CTMTO", "23:59:59", "24:00:00"
-  ' this screen names its creation times P_CTTFR / P_CTTTO (host log, 4 Dec 2026); a to-time left at 00:00:00 could end the window at midnight
-  If Exists("wnd[1]/usr/ctxtP_CTTTO") Then SetTimeField "wnd[1]/usr/ctxtP_CTTTO", "23:59:59", "24:00:00"
+  ' The task-creation boxes on this screen (P_CTDFR/P_CTDTO with times
+  ' P_CTTFR/P_CTTTO) stay as the screen opens them: no dates, times
+  ' 00:00:00, which is no limit. A to-time of 23:59:59 with no date beside
+  ' it (tried 4 Dec 2026) came back with nothing at all.
+  If Exists("wnd[1]/usr/ctxtP_CTTFR") Then If GetText("wnd[1]/usr/ctxtP_CTTFR") <> "00:00:00" Then SetText "wnd[1]/usr/ctxtP_CTTFR", "00:00:00"
+  If Exists("wnd[1]/usr/ctxtP_CTTTO") Then If GetText("wnd[1]/usr/ctxtP_CTTTO") <> "00:00:00" Then SetText "wnd[1]/usr/ctxtP_CTTTO", "00:00:00"
   d0 = SapDate(Date)
   fF.Text = d0 : Err.Clear
   If Not fT Is Nothing Then fT.Text = d0 : Err.Clear
@@ -1790,7 +1794,7 @@ Function RunWhTaskConfirmed()
       Set g = Nothing
     End If
   Next
-  If g Is Nothing Then ErrLog "WTC: no warehouse task grid came back; leaving the previous file alone" : Exit Function
+  If g Is Nothing Then ErrLog "WTC: no warehouse task grid came back (SAP says: '" & StatusMsg() & "'; window: " & WindowTitle() & "); leaving the previous file alone" : Exit Function
   If GridHasColumn(g, "STATUS_PICKING") Or GridHasColumn(g, "FLGMOVE") Then ErrLog "WTC: that grid is the order or HU list; not exporting it" : Exit Function
   wtRows = 0 : wtRows = g.RowCount : Err.Clear
   Info "WTC: exporting " & wtRows & " confirmed task(s)"
