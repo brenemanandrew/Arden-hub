@@ -334,8 +334,8 @@ class Pickers {
     return {
       /* a host that saved its own standards before SLW existed still gets
          SLW's, rather than every SLW pick being judged at "Other" */
-      targets: Object.assign({ slw: 28 }, parseTargets(s.targets || DEFAULT_TARGETS)),
-      slw: s.slw || { procTypes: '2100', areas: 'Flow, Static', name: 'SLW' },
+      targets: Object.assign({ slw: 28, 'slw pallet': 13 }, parseTargets(s.targets || DEFAULT_TARGETS)),
+      slw: s.slw || { procTypes: '2100', areas: 'Flow, Static', name: 'SLW', other: 'SLW pallet' },
       targetsText: s.targets || DEFAULT_TARGETS,
       windowMin: Math.max(5, s.activeMin || 30),
       hide: String(s.hide || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean),

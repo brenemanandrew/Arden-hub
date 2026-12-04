@@ -49,7 +49,7 @@ function normCg(v){ return String(v == null ? '' : v).trim().replace(/^0+/, '');
    has no recommendation - too few hours ever land in it - and keeps what
    it had. Standards saved on the host always win over these, so this only
    decides what a copy with none typed starts from. */
-const DEFAULT_TARGETS = ['Flow = 37', 'Static = 30', 'SLW = 28', 'P007 = 22', 'Grainger = 33',
+const DEFAULT_TARGETS = ['Flow = 37', 'Static = 30', 'SLW = 28', 'SLW pallet = 13', 'P007 = 22', 'Grainger = 33',
   'Cantilever = 13', 'Comp = 24', 'Warehouse Stock = 18', 'Other = 14'].join('\n');
 function parseTargets(text){
   const out = {};
@@ -321,14 +321,16 @@ function taskColumns(rows){
    is a task with a name and a time like any other, and "lines an hour" is
    the same arithmetic whichever end of the floor it is done at. */
 /* SLW, the production supply picks: which process types they are, which
-   areas they become SLW in, and what that area is called. Out of any other
-   area an SLW pick keeps that area (and its standard). */
+   areas they become SLW in, and what that area is called. Out of anywhere
+   else (pallet land, COMP, warehouse stock) they are `other` - SLW pallet,
+   at Tim Bartlett's 13 an hour - and with `other` blank they keep that
+   area and its standard. */
 function slwRule(o){
   if(!o) return null;
   const types = String(o.procTypes == null ? '2100' : o.procTypes).split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
   if(!types.length) return null;
   const areas = String(o.areas == null ? 'Flow, Static' : o.areas).split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-  return { types, areas, name: String(o.name || 'SLW').trim() || 'SLW' };
+  return { types, areas, name: String(o.name || 'SLW').trim() || 'SLW', other: String(o.other == null ? 'SLW pallet' : o.other).trim() };
 }
 function computePickers(rows, areaMapText, todayKey, lineKeys, shiftOf, acts, slwOpt){
   const hIdx = headerIndex(rows, ['warehouse task'], 12);
@@ -404,7 +406,10 @@ function computePickers(rows, areaMapText, todayKey, lineKeys, shiftOf, acts, sl
     const sub = starts ? (rec.shifts[starts(h)] || (rec.shifts[starts(h)] = blank(who))) : null;
     if(counted.indexOf(act) < 0){ other(rec, h, act); if(sub) other(sub, h, act); continue; }
     let area = areaOf(cType >= 0 ? String(r[cType] == null ? '' : r[cType]).trim().toUpperCase() : '');
-    if(slw && slw.areas.indexOf(String(area).toLowerCase()) >= 0 && slw.types.indexOf(String(r[cProc] == null ? '' : r[cProc]).trim().toUpperCase()) >= 0) area = slw.name;
+    if(slw && slw.types.indexOf(String(r[cProc] == null ? '' : r[cProc]).trim().toUpperCase()) >= 0){
+      if(slw.areas.indexOf(String(area).toLowerCase()) >= 0) area = slw.name;
+      else if(slw.other) area = slw.other;
+    }
     const key = lineCols.length ? lineCols.map(ci => String(r[ci] == null ? '' : r[ci]).trim()).join('\u0001') : '';
     bump(rec, h, area, key);
     if(sub) bump(sub, h, area, key);
