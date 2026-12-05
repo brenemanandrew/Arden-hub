@@ -26,6 +26,7 @@ const { Recommend } = require('./recommend');
 const { Backfill } = require('./backfill');
 const { Eos } = require('./eos');
 const { Backup } = require('./backup');
+const { FeedAlert } = require('./alert');
 
 /* Version plus a build stamp, so a copy running on some other PC can say
    which build it is: the git commit here, or BUILD.txt in a portable dist
@@ -83,6 +84,9 @@ async function main(){
     const packhist = new PackHist(cfg, log);
     app = { cfg, ingest: store, dwell: store.dwell, lines: store.lines, puller: store.puller, settings: store.settings, pickers, recommend, packhist, log, version: VERSION, cloudMode: true, store };
     api = new Api(app);
+    /* a phone told when the host goes quiet, because the copy is the one
+       thing that is always up to notice */
+    app.alert = new FeedAlert(store, () => pickers.settings().sched, log).start();
     store.on('change', v => {
       /* the cloud copy gets the daily rollup in the push, so its own history
          file stays in step without ever seeing the task export */
@@ -256,6 +260,7 @@ async function main(){
     stopping = true;
     if(app.sapwatch) app.sapwatch.stop();
     if(app.awake) app.awake.stop();
+    if(app.alert) app.alert.stop();
     if(app.commands) app.commands.stop();
     log('shutting down' + (typeof why === 'string' && why ? ': ' + why : ''));
     if(!cloudMode) app.puller.stop();

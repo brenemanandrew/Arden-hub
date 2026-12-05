@@ -92,6 +92,7 @@ class Api {
       /* whether the dollar tiles are even being asked for, and how it went */
       deliveries: (a.puller && a.puller.deliveryStatus) ? a.puller.deliveryStatus()
                   : (a.cloudMode && a.store ? (a.store.data.deliveries || null) : null),
+                alerts: a.alert ? a.alert.status() : null,
                 commands: a.cloudMode ? (a.store ? a.store.commandStatus() : null) : (a.commands ? a.commands.status() : null),
       files,
       newestFile: a.ingest.newestMtime(),
