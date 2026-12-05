@@ -284,61 +284,6 @@ class Puller extends EventEmitter {
       });
     });
   }
-  /* The delivery value, which EWM does not carry and ECC does.
-
-     This is the only number on any of these boards that does not come
-     out of the warehouse, and it is worth saying why it is bolted on
-     rather than built in: VL06O lives in a different system from the
-     warehouse monitor, so it needs its own logged-in session, and if
-     that session is not there this must fail quietly and leave the
-     board alone. Hence its own action, its own clock, and off until
-     somebody says otherwise. */
-  maybeDeliveries(){
-    const d = (this.pcfg || {}).deliveries || {};
-    if(!d.enabled) return;
-    if(this.child || this.delBusy) return;
-    const every = Math.max(5, +d.everyMin || 30) * 60000;
-    if(this.delAt && Date.now() - this.delAt < every) return;
-    this.delAt = Date.now();
-    this.delBusy = true;
-    const over = {
-      SapDelFile: d.delFile || 'SAP Deliveries.TXT',
-      SapPgiFile: d.pgiFile || 'SAP PGI.TXT',
-      DelVariant: d.variant == null ? 'ARDEN_OPEN_DEL' : d.variant,
-      /* The same screen, a different saved selection: open deliveries in one,
-         what has already gone out in the other. */
-      PgiVariant: d.pgiVariant == null ? 'ARDENMASTERPGI' : d.pgiVariant
-    };
-    this.log('pulling the delivery value off ECC (' + over.SapDelFile + ', ' + over.SapPgiFile + ')');
-    this.runOnce('del', over, Math.max(60, +d.timeoutSec || 420) * 1000)
-      .then(r => {
-        this.delBusy = false;
-        this.delOk = !!(r && r.ok);
-        if(r.ok) this.log('ECC delivery value pulled');
-        else{
-          this.log('the ECC delivery pull did not run: ' + (r.error || 'code ' + r.code) +
-                   '. The board is unaffected; dollars simply stay as they were.', 'warn');
-          /* Almost always this is nobody being signed in to ECC, which is a
-             different Okta tile from the one the board uses. EWM can be
-             perfectly healthy while that is true, so SAP recovery - which
-             only runs when EWM has gone quiet - will never notice. Ask for
-             the tile here instead, at most once an hour, because opening a
-             browser every half hour on the host PC would be its own fault. */
-          const now = Date.now();
-          if(!this.eccAskedAt || now - this.eccAskedAt > 3600000){
-            this.eccAskedAt = now;
-            /* an event, not a reach across the app: the puller is handed a
-               config and a log and nothing else, and `this.app` was never
-               one of them - it threw here on every failed delivery pull,
-               so the automatic sign-in has never once run. */
-            this.emit('eccsignin', 'the delivery pull found no ECC session');
-          }
-        }
-        this.emit('status');
-      })
-      .catch(e => { this.delBusy = false; this.log('ECC delivery pull: ' + e.message, 'warn'); });
-  }
-
   /* Keep the scheduled cycle out of the way while a one-time job drives
      SAP. One session, one driver. */
   hold(on){
@@ -395,15 +340,6 @@ class Puller extends EventEmitter {
       this.noteMemory();
       this.emit('status');
       this.emit('cycle', ok);
-      /* The ECC pull rides behind a good cycle rather than beside it:
-         one SAP GUI, one driver at a time, and the board's own exports
-         come first. Off unless somebody turns it on, and on its own
-         clock, because a dollar figure does not need to be half a minute
-         fresh. */
-      /* Taken out of the cycle on 5 Nov 2026: the packer page counts lines
-         off the warehouse task export, so nothing on these boards needs the
-         ECC delivery value any more. maybeDeliveries() is kept for a manual
-         run and does nothing unless pull.deliveries.enabled is set. */
       // SAP down: back off a little; otherwise the normal interval
       const wait = ok ? Math.max(5, p.intervalSec || 30) * 1000 : (code === 2 || code === 3 ? 15000 : 20000);
       this.schedule(wait);

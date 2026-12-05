@@ -49,14 +49,7 @@ const DEFAULTS = {
   shortcutHours: SHORTCUT_HOURS,   // how old a downloaded shortcut may be before it is ignored
   shortcutReadySec: 75,      // and how long to humour one before going to the tile instead
   kill: ['saplogon', 'sapgui', 'sapshcut', 'sapguihelper'],
-  shortcutExt: /\.(sap|sapshortcut)$/i,
-  eccUrl: '',                // the S/4 ECC tile; blank means do not bother
-  eccReadySec: 180,          // for ECC to come up and open VL06O
-  /* How long the first "is ECC already in?" check may wait for the SAP
-     driver. It has to outlast a task export - five minutes on a busy day -
-     or the check times out, reports a no SAP never gave, and the sign-in
-     opens a tile nobody needed. */
-  eccCheckSec: 120
+  shortcutExt: /\.(sap|sapshortcut)$/i
 };
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -139,10 +132,7 @@ class SapWatch {
   status(){
     const c = this.cfg();
     return Object.assign({}, this.st, { enabled: !!c.enabled, staleMin: c.staleMin, ready: this.canRelaunch(),
-                                        oktaUrl: c.oktaUrl || '', eccSet: !!String(c.eccUrl || '').trim(),
-                                        /* a boolean, not the address: the comparison is worth having on the
-                                           board, the second internal hostname is not worth publishing */
-                                        eccSameAsScm: samePage(c.oktaUrl, c.eccUrl) });
+                                        oktaUrl: c.oktaUrl || '' });
   }
 
   /* A shortcut we can open without a browser: one set by hand on the Admin
@@ -278,12 +268,9 @@ class SapWatch {
         else this.log('could not open SAP through Okta either: ' + again.why, 'error');
       }
       this.st.lastError = ready.ok ? '' : ready.why;
-      /* EWM is what the board runs on, so it goes first and alone decides
-         whether this recovery worked. ECC is a second tile for a second
-         system, wanted only by the two dollar tiles, so it is brought up
-         after and wrapped - a dead ECC must never throw away a recovery
-         that got the board back. */
-      if(ready.ok){ try{ await this.bringUpEcc(c); }catch(e){ this.log('ECC: ' + e.message, 'warn'); } }
+      /* EWM only. Recovery used to bring ECC up after it as well (for the
+         dollar tiles), holding the pull for minutes while it asked; nothing
+         uses ECC since 5 Nov 2026, and it was taken out on 5 Dec. */
       if(ready.ok) this.log('SAP is answering again after ' + Math.round((Date.now() - started) / 1000) + 's');
       else this.log('SAP did not come back: ' + ready.why, 'error');
 
@@ -324,10 +311,6 @@ class SapWatch {
        costs one line and settles that question in advance. */
     this.log('opening the ' + label + ' Okta tile at ' + url +
              '; watching ' + c.downloadDir + ' for the shortcut it downloads');
-    if(samePage(c.oktaUrl, c.eccUrl))
-      this.log('both tiles on the Admin page point at this same address, so one of the two boxes holds the ' +
-               'wrong system. EWM (what the board runs on) and ECC (what the dollar tiles need) are different ' +
-               'tiles; signing in twice to one of them leaves the other dead.', 'warn');
     this.open(url);
     await wait(4000);
     try{ await this.pressLogin(c, url); }catch(e){ this.log('could not press the page: ' + e.message, 'warn'); }
@@ -339,110 +322,6 @@ class SapWatch {
     }
     return { ok: false, why: 'no SAP shortcut appeared in ' + c.downloadDir + ' within ' + c.waitDownloadSec +
       's. If Okta asked for a password or a push, nobody can answer that from here; if it was waiting on a button, the log above lists the ones it could see.' };
-  }
-
-  /* Sign in to ECC on its own. The recovery path only runs when EWM has
-     stopped answering, and ECC being signed out is not that: the board can
-     be perfectly healthy with nobody in ECC at all, which is exactly the
-     state the two dollar tiles sit blank in. So this can be asked for by
-     the delivery pull when it finds no session, and by a button. */
-  signInEcc(why){
-    if(this.eccBusy) return { ok: false, why: 'already signing in to ECC' };
-    const c = this.cfg();
-    if(!String(c.eccUrl || '').trim()) return { ok: false, why: 'no ECC Okta link is set in Settings' };
-    this.eccBusy = true;
-    this.log('signing in to ECC: ' + (why || 'asked for'));
-    Promise.resolve()
-      .then(() => this.bringUpEcc(c))
-      .catch(e => this.log('ECC: ' + e.message, 'warn'))
-      .then(() => { this.eccBusy = false; this.emit && this.emit('status'); });
-    return { ok: true, why: 'opening the ECC tile; the pull log says how it goes' };
-  }
-
-  /* The ECC side, after EWM is back. A different tile and a different
-     connection, so EWM answering says nothing about it, and the two dollar
-     tiles stay blank until somebody signs in. Never fatal: the board runs
-     on EWM and a failure here must cost it nothing. */
-  async bringUpEcc(c){
-    const url = String(c.eccUrl || '').trim();
-    if(!/^https?:\/\//i.test(url)){ this.st.ecc = { ok: false, why: 'no ECC tile set', at: Date.now() }; return; }
-    const first = await this.eccReady(c, c.eccCheckSec || 120);
-    if(first.ok){
-      this.st.ecc = { ok: true, why: 'already signed in', at: Date.now() };
-      this.log('ECC is already signed in, so the delivery value can be pulled');
-      return;
-    }
-    /* Never open a window on a question that was never put. The probe needs
-       the SAP driver, one cycle owns it at a time, and the task export alone
-       holds it for five minutes - so on a busy floor every check came back
-       "no" without SAP having been asked, and this opened the tile and a
-       shortcut each time. That is where the stack of SAP and browser windows
-       on the host PC came from on 27 Oct, and why the Admin page said VL06O
-       would not open while VL06O was sitting open on the screen. */
-    if(!first.asked){
-      this.st.ecc = { ok: false, why: 'could not check: ' + first.why, at: Date.now() };
-      this.log('ECC: could not get the SAP driver to ask whether ECC is signed in (' + first.why +
-               '), so nothing was opened. Press Sign in to ECC again when the pull is between cycles.', 'warn');
-      return;
-    }
-    const saved = c.lastShortcutEcc;
-    if(saved && fs.existsSync(saved)){
-      this.log('opening the ECC shortcut from the last recovery (' + path.basename(saved) + ')');
-      this.open(saved);
-      const r2 = await this.eccReady(c);
-      if(r2.ok){ this.st.ecc = { ok: true, why: 'the saved ECC shortcut', at: Date.now() }; this.log('ECC is answering'); return; }
-      if(!r2.asked){
-        this.st.ecc = { ok: false, why: 'could not check: ' + r2.why, at: Date.now() };
-        this.log('ECC: the shortcut was opened but the driver never got a turn to check it (' + r2.why +
-                 '); stopping here rather than opening the tile as well.', 'warn');
-        return;
-      }
-      this.log('the saved ECC shortcut did not get in; going through the tile', 'warn');
-    }
-    const r = await this.openTile(c, url, 'ECC');
-    if(!r.ok){ this.st.ecc = { ok: false, why: r.why, at: Date.now() }; this.log('ECC did not come back: ' + r.why, 'warn'); return; }
-    this.open(r.file.file);
-    try{ this.app.cfg.update({ pull: { recover: { lastShortcutEcc: r.file.file } } }); }catch(e){}
-    const last = await this.eccReady(c);
-    this.st.ecc = { ok: last.ok, at: Date.now(),
-                    why: last.ok ? 'the shortcut Okta downloaded'
-                       : last.asked ? 'signed in but VL06O would not open'
-                       : 'could not check: ' + last.why };
-    this.log(last.ok ? 'ECC is answering; the delivery value can be pulled again'
-           : last.asked ? 'ECC did not come back: no session would open VL06O'
-                        : 'ECC: could not check whether it came back (' + last.why + ')',
-             last.ok ? 'info' : 'warn');
-  }
-
-  /* Does any session open VL06O? The driver's own answer, not a guess - and
-     three answers rather than two, because "the driver was busy" is not SAP
-     saying no. Only exit code 5 is the driver having looked at every session
-     on this PC and found none that would open VL06O; everything else means
-     the question did not reach SAP, and the caller must not act on it.
-
-     The scheduled cycle is held off while this runs, because one session
-     means one driver: without the hold a 30-second cycle wins the race every
-     time and the probe never gets in at all. */
-  async eccReady(c, secs){
-    const p = this.app.puller;
-    if(!p || !p.runOnce) return { ok: false, asked: false, why: 'there is no SAP driver on this PC' };
-    const until = Date.now() + (secs > 0 ? secs : (c.eccReadySec || 180)) * 1000;
-    const wasHeld = !!p.held;
-    if(!wasHeld && p.hold) p.hold(true);
-    try{
-      let why = 'the pull was driving SAP the whole time';
-      for(;;){
-        let r;
-        try{ r = await p.runOnce('ecc', {}, 90000); }catch(e){ r = { ok: false, code: -1, error: e.message }; }
-        if(r && r.ok) return { ok: true, asked: true, why: '' };
-        const asked = !!r && r.code === 5;
-        why = (r && r.error) || 'the driver exited with code ' + (r ? r.code : '?');
-        if(Date.now() >= until) return { ok: false, asked, why };
-        await wait(asked ? 10000 : 4000);
-      }
-    } finally {
-      if(!wasHeld && p.hold) p.hold(false);
-    }
   }
 
   /* Open SAP again. The quick way is a shortcut we already have; otherwise

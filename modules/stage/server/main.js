@@ -167,9 +167,6 @@ async function main(){
       /* and then put it back on its feet, if this PC has been told how */
       if(app.sapwatch) app.sapwatch.trigger(ev.error || 'SAP stopped answering');
     });
-    /* ECC signs out on its own schedule, and EWM being healthy says
-       nothing about it. The pull asks for it when it finds no session. */
-    puller.on('eccsignin', why => { if(app.sapwatch) app.sapwatch.signInEcc(why); });
     /* watches for a session that has stopped answering, or stopped
        producing, and restarts SAP through the Okta tile */
       app.sapwatch = new SapWatch(app, log).start();

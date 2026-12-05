@@ -265,7 +265,6 @@
         <label class="f">Monitor<input id="cMonitor"></label>
         <label class="f">Order lookback (days)<input id="cLookback" type="number" min="0" max="30"></label><label class="f" title="How many days of task CREATION dates the warehouse task export asks for. A task confirmed today can have been created a fortnight ago, and anything created before this window is simply not in the file.">Task lookback (days)<input id="cWtBack" type="number" min="0" max="30"></label><label class="f" title="The most rows the task export will attempt. Past this the driver does not export at all: it reports the size and the window narrows a day, because an export killed half way is worse than a smaller one that finishes. If the log keeps saying the task export is too big, raise this AND the cycle time limit together - more rows need more time. 0 turns the ceiling off.">Task export row limit<input id="cWtMax" type="number" min="0" max="500000" step="1000"></label>
         <label class="f">SAP date format<input id="cDateFormat" placeholder="MM/dd/yyyy"></label>
-        <label class="f" title="No longer part of the pull cycle (5 Nov 2026): lines are counted off the task export on the packer page, so the ECC trip is not needed. Left here only so an old config file still reads; the setting does nothing.">Pull the delivery value from ECC (retired)<select id="cDel"><option value="0">off</option><option value="1">on, every 30 minutes</option></select></label>
         <label class="f" title="A PC that goes to sleep pulls nothing, and everything reads healthy the moment it wakes - the only trace is a hole in the day. On: Windows is asked to keep this PC awake for as long as the service runs, and the power scheme is set to never sleep, hibernate or blank the screen on mains power. A lock screen forced by group policy is IT's to change, not this.">Keep this PC awake<select id="cAwake"><option value="1">never sleep or blank the screen</option><option value="0">leave Windows alone</option></select></label>
       </div>
       <div class="row">
@@ -300,7 +299,6 @@
       </div>
       <div class="row">
         <label class="f">Okta app link for SAP (SCM)<input class="wide" id="rcUrl" placeholder="https://hubbell.okta.com/home/..."></label>
-        <label class="f" title="The S/4 ECC tile, a different app from the SCM one. Only VL06O and the two dollar tiles need it; blank means recovery will not try. Both tiles download a file called SAPGuiShortcut, so each is remembered separately - opening the wrong one signs this PC into the wrong system.">Okta app link for ECC (optional)<input class="wide" id="rcEcc" placeholder="blank = do not bring ECC back"></label>
         <label class="f">Downloads folder (blank = this user's Downloads)<input class="wide" id="rcDir" placeholder="C:\Users\you\Downloads"></label>
       </div>
       <div class="row">
@@ -636,7 +634,6 @@ async function loadConfig(){
   $('cEnabled').value = String(!!p.enabled); $('cDriver').value = p.driver || 'vbs'; $('cInterval').value = p.intervalSec; $('cTimeout').value = p.cycleTimeoutSec; $('cIdle').value = p.idleStopMin; $('cRecycle').value = p.recycleEvery == null ? 120 : p.recycleEvery;
   $('cWarehouse').value = p.warehouse; $('cMonitor').value = p.monitor; $('cLookback').value = p.lookbackDays; $('cWtBack').value = (p.wtBackDays == null ? 3 : p.wtBackDays); $('cWtMax').value = (p.wtMaxRows == null ? 25000 : p.wtMaxRows); $('cDateFormat').value = p.dateFormat;
   $('cAwake').value = ((p.awake && p.awake.enabled === false) ? '0' : '1');
-  $('cDel').value = ((p.deliveries && p.deliveries.enabled) ? '1' : '0');
   $('cSettle').value = p.settleMs; $('cSwitch').value = p.switchMs; $('cBins').value = (p.binPatterns || []).join(', ');
   const N = (k, o) => { $(k + 'Key').value = (o || {}).key || ''; $(k + 'Label').value = (o || {}).label || ''; $(k + 'Expand').value = ((o || {}).expand || []).join(','); const pe = $(k + 'Parent'); if(pe) pe.value = (o || {}).parent || ''; };
   N('nHu', n.hu); N('nOrd', n.orders); N('nWt', n.wt);
@@ -645,12 +642,12 @@ async function loadConfig(){
   $('ctlDir').value = (c.control && c.control.dir) || '';
   const rec = p.recover || {};
   $('rcOn').value = String(rec.enabled !== false); $('rcStale').value = rec.staleMin != null ? rec.staleMin : 10;
-  $('rcMax').value = rec.maxPerHour != null ? rec.maxPerHour : 3; $('rcUrl').value = rec.oktaUrl || ''; $('rcEcc').value = rec.eccUrl || ''; $('rcDir').value = rec.downloadDir || ''; $('rcBtn').value = rec.clickNames || '';
+  $('rcMax').value = rec.maxPerHour != null ? rec.maxPerHour : 3; $('rcUrl').value = rec.oktaUrl || ''; $('rcDir').value = rec.downloadDir || ''; $('rcBtn').value = rec.clickNames || '';
   $('cPort').value = c.port; $('cCap').value = c.dwell.capHours; $('cWindow').value = c.dwell.windowDays; $('cGap').value = c.dwell.gapHours; $('cLegacy').value = String(!!(c.compat && c.compat.writeLegacyFiles));
 }
 /* the recovery's own state, refreshed with everything else */
 /* the "from afar" box: the buttons, and what the host said */
-const REMOTE = [['restart-sap', 'Restart SAP'], ['restart-service', 'Restart the service'], ['pull-now', 'Pull from SAP now'], ['ecc-signin', 'Sign in to ECC'], ['backup-now', 'Back up now']];
+const REMOTE = [['restart-sap', 'Restart SAP'], ['restart-service', 'Restart the service'], ['pull-now', 'Pull from SAP now'], ['backup-now', 'Back up now']];
 let remoteDrawn = false;
 function showRemote(st){
   const box = $('remoteBox'); if(!box) return;
@@ -718,12 +715,6 @@ function showRecovery(st){   // called from render()
   if(r.running) bits.push('<b>restarting SAP now: ' + esc(r.why || '') + '</b>');
   if(r.last) bits.push('last tried ' + ago(r.last.at) + ' (' + esc(r.last.why) + '): ' + (r.last.ok ? 'SAP came back' : '<span class="bad-t">' + esc(r.lastError || 'did not come back') + '</span>') + ', took ' + Math.round(r.last.took / 1000) + 's');
   else if(r.attempts) bits.push(r.attempts + ' attempts this run');
-  /* ECC lived only in the pull log, so the last verdict stayed readable long
-     after it stopped being true - "no session would open VL06O" was still the
-     newest thing said about ECC half an hour after somebody signed in by hand.
-     It carries its age here for that reason. */
-  if(r.ecc) bits.push('ECC ' + (r.ecc.ok ? '<span class="ok-t">answering</span>' : '<span class="warn-t">not answering</span>') +
-                      ' as of ' + ago(r.ecc.at) + (r.ecc.why ? ' (' + esc(r.ecc.why) + ')' : ''));
   el.innerHTML = bits.join(' &middot; ');
 }
 $('rcNow').onclick = async () => {
@@ -739,12 +730,12 @@ $('bSave').onclick = async () => {
   const node = k => ({ key: $(k + 'Key').value.trim(), label: $(k + 'Label').value.trim(), parent: ($(k + 'Parent') ? $(k + 'Parent').value.trim() : ''), expand: $(k + 'Expand').value.split(',').map(s => s.trim()).filter(Boolean) });
   const patch = {
     reportDir: $('cReportDir').value, files: { stage: $('cStage').value, orders: $('cOrders').value, wh: $('cWh').value },
-    pull: { awake: { enabled: $('cAwake').value === '1' }, deliveries: { enabled: $('cDel').value === '1' }, enabled: $('cEnabled').value === 'true', driver: $('cDriver').value, intervalSec: +$('cInterval').value, cycleTimeoutSec: +$('cTimeout').value, idleStopMin: +$('cIdle').value, recycleEvery: +$('cRecycle').value,
+    pull: { awake: { enabled: $('cAwake').value === '1' }, deliveries: { enabled: false }, enabled: $('cEnabled').value === 'true', driver: $('cDriver').value, intervalSec: +$('cInterval').value, cycleTimeoutSec: +$('cTimeout').value, idleStopMin: +$('cIdle').value, recycleEvery: +$('cRecycle').value,
             warehouse: $('cWarehouse').value, monitor: $('cMonitor').value, lookbackDays: +$('cLookback').value, wtBackDays: +$('cWtBack').value, wtMaxRows: +$('cWtMax').value, dateFormat: $('cDateFormat').value,
             settleMs: +$('cSettle').value, switchMs: +$('cSwitch').value, binPatterns: $('cBins').value.split(',').map(s => s.trim()).filter(Boolean),
             nodes: { hu: node('nHu'), orders: node('nOrd'), wt: node('nWt') },
             recover: { enabled: $('rcOn').value === 'true', staleMin: +$('rcStale').value || 10, maxPerHour: +$('rcMax').value || 0,
-                       oktaUrl: $('rcUrl').value.trim(), eccUrl: $('rcEcc').value.trim(), downloadDir: $('rcDir').value.trim(), clickNames: $('rcBtn').value.trim() } },
+                       oktaUrl: $('rcUrl').value.trim(), eccUrl: '', downloadDir: $('rcDir').value.trim(), clickNames: $('rcBtn').value.trim() } },
     cloud: { enabled: $('cCloudOn').value === 'true', url: $('cCloudUrl').value, secret: $('cCloudSecret').value, insecureTls: $('cInsecure').value === 'true' }, auth: { viewerPassword: $('cViewerPw').value },
     control: { dir: $('ctlDir').value.trim() },
     port: +$('cPort').value, dwell: { capHours: +$('cCap').value, windowDays: +$('cWindow').value, gapHours: +$('cGap').value }, compat: { writeLegacyFiles: $('cLegacy').value === 'true' }
