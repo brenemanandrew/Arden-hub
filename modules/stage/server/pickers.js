@@ -75,7 +75,7 @@ function areaHours(evt, windowMin, blocked, perMin){
    about 150% (4 Dec 2026: BMONTGOMERY at 187%, 42 SLW picks in 3 hours
    credited as 1:40). Each pick now carries twice its own area's standard
    time, or the set window if that is longer: Flow at 37 keeps 5 minutes,
-   SLW pallet and Cantilever at 13 get 9.2. */
+   Cantilever at 13 gets 9.2, SLW pallet at 18 gets 6.7. */
 const PACE_X = 2;
 function paceMins(evt, st){
   return (evt || []).map(([, a]) => { const t = targetFor(st.targets, a); return t > 0 ? PACE_X * 60 / t : 0; });
@@ -357,7 +357,7 @@ class Pickers {
     return {
       /* a host that saved its own standards before SLW existed still gets
          SLW's, rather than every SLW pick being judged at "Other" */
-      targets: Object.assign({ slw: 28, 'slw pallet': 13 }, parseTargets(s.targets || DEFAULT_TARGETS)),
+      targets: Object.assign({ slw: 28, 'slw pallet': 18 }, parseTargets(s.targets || DEFAULT_TARGETS)),
       slw: s.slw || { procTypes: '2100', areas: 'Flow, Static', name: 'SLW', other: 'SLW pallet' },
       targetsText: s.targets || DEFAULT_TARGETS,
       windowMin: Math.max(5, s.activeMin || 30),

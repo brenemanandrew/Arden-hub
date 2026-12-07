@@ -131,8 +131,8 @@ const DEFAULTS = {
     /* SLW: production supply picks (process type 2100). Picked out of the
        flow and static racks they are their own area with their own standard
        (SLW = 28 in the targets, Tim Bartlett's rate, 3 Dec 2026); out of
-       pallet land, COMP and anywhere else they are SLW pallet (13 an hour,
-       his pallet rate). DC picks in those areas keep their own standards.
+       pallet land, COMP and anywhere else they are SLW pallet (18 an hour:
+       Tim's 13 was raised 7 Dec 2026 after a picker read 147% on it). DC picks in those areas keep their own standards.
        other: '' would leave SLW picks there on the area's own standard. */
     slw: { procTypes: '2100', areas: 'Flow, Static', name: 'SLW', other: 'SLW pallet' },
     lineKey: '',          // task column(s) identifying a delivery line; blank = a task is a line

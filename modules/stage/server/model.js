@@ -49,7 +49,7 @@ function normCg(v){ return String(v == null ? '' : v).trim().replace(/^0+/, '');
    has no recommendation - too few hours ever land in it - and keeps what
    it had. Standards saved on the host always win over these, so this only
    decides what a copy with none typed starts from. */
-const DEFAULT_TARGETS = ['Flow = 37', 'Static = 30', 'SLW = 28', 'SLW pallet = 13', 'P007 = 22', 'Grainger = 33',
+const DEFAULT_TARGETS = ['Flow = 37', 'Static = 30', 'SLW = 28', 'SLW pallet = 18', 'P007 = 22', 'Grainger = 33',
   'Cantilever = 13', 'Comp = 24', 'Warehouse Stock = 18', 'Other = 14'].join('\n');
 function parseTargets(text){
   const out = {};
