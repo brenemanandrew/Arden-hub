@@ -99,6 +99,16 @@
   .chart svg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
   .chart text{ font:800 13px "Segoe UI", system-ui, sans-serif; fill:var(--mut); } .chart text.now{ fill:var(--amber); } .chart text.v{ fill:var(--ink2); font-weight:700; }
   .chart .pk{ fill:var(--pk); } .chart .pa{ fill:var(--pa); }
+  /* this time yesterday to now: one colour per shift in the schedule's order
+     (checked for colour-blind separation), the same on the pick and pack
+     charts so a colour is always one shift */
+  :root{ --s0:#338ced; --s1:#e76624; --s2:#00a888; --s3:#9887ef; }
+  body:not(.dark){ --s0:#257de0; --s1:#f47230; --s2:#00b894; --s3:#6a4ce2; }
+  .chart .gapline{ stroke:var(--ring); stroke-width:1.5; stroke-dasharray:3 3; }
+  .chart .midn{ stroke:var(--ring); stroke-width:1.5; }
+  .chart text.day{ font-size:11px; letter-spacing:.06em; }
+  .chart .hit{ fill:transparent; } .chart .hit:hover{ fill:rgba(128,128,128,.12); }
+  .kfoot .sk{ display:inline-flex; align-items:center; gap:5px; margin-right:12px; } .kfoot .sk i{ display:inline-block; width:11px; height:11px; border-radius:2px; }
   .kfoot{ flex:0 0 auto; font-size:12px; font-weight:700; color:var(--ink2); padding-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* the people, drawn the way the picker and packer reports draw them */
   .rpt .rh{ position:sticky; top:0; z-index:2; background:var(--tile); display:flex; align-items:center; gap:6px; padding-bottom:6px; font-size:11px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:var(--mut); white-space:nowrap; }
@@ -344,6 +354,49 @@ function nextCard(b){
     (rows.length > 7 ? '<div class="sub">' + (rows.length - 7) + ' more on the ops view</div>' : '') : '<div class="na">Nothing to clear and nothing to fix.</div>';
 }
 
+/* One side's lines an hour from this time yesterday to now (/api/last24),
+   each column cut into the shifts that did the work. Closed hours are left
+   out, with a dashed line where they were; the day is named where it
+   starts. Pick and pack share one scale, as before. */
+const SHV = i => 'var(--s' + Math.min(3, i) + ')';
+const sumOf = m => Object.values(m || {}).reduce((t, v) => t + v, 0);
+function shiftBars(el, D, side, best){
+  const slots = (D && D.slots) || [], names = (D && D.shifts) || [];
+  if(!slots.length || !slots.some(x => sumOf(x[side]))){ el.innerHTML = '<div class="na">Nothing since this time yesterday.</div>'; return; }
+  const W = Math.max(200, el.clientWidth), H = Math.max(90, el.clientHeight), base = H - 22, top = 26, bw = W / slots.length;
+  const sc = (base - top) / Math.max(1, best);
+  const wk = t => new Date(t).toLocaleDateString(undefined, { weekday: 'short' });
+  let out = '';
+  slots.forEach((x, i) => {
+    const X = i * bw, x0 = X + bw * .14, w = bw * .72, cx = (X + bw / 2).toFixed(1), prev = slots[i - 1];
+    if(prev && x.at - prev.at > 3600000) out += '<line class="gapline" x1="' + X.toFixed(1) + '" x2="' + X.toFixed(1) + '" y1="4" y2="' + (H - 18) + '"></line>';
+    else if(prev && x.h === 0) out += '<line class="midn" x1="' + X.toFixed(1) + '" x2="' + X.toFixed(1) + '" y1="4" y2="' + (H - 18) + '"></line>';
+    if(i === 0 || x.key !== prev.key) out += '<text class="day" x="' + (X + 3).toFixed(1) + '" y="12">' + esc(wk(x.at).toUpperCase()) + '</text>';
+    let y = base;
+    names.forEach((nm, k) => {
+      const v = (x[side] || {})[nm] || 0; if(!v) return;
+      const hh = Math.max(1, v * sc - 2);                 // 2px gap between the shifts
+      y -= hh;
+      out += '<rect x="' + x0.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="3" style="fill:' + SHV(k) + '"' + (x.now ? ' opacity=".6"' : '') + '></rect>';
+      y -= 2;
+    });
+    const t = sumOf(x[side]);
+    if(t) out += '<text class="v" x="' + cx + '" y="' + (y - 2).toFixed(1) + '" text-anchor="middle">' + t + '</text>';
+    out += '<text class="' + (x.now ? 'now' : '') + '" x="' + cx + '" y="' + (H - 4) + '" text-anchor="middle">' + hhmm(x.h) + '</text>';
+    const tip = wk(x.at) + ' ' + hhmm(x.h) + (x.now ? ' (this hour so far)' : '') + ': ' + t + (side === 'pick' ? ' picked' : ' packed') +
+      names.filter(n => (x[side] || {})[n]).map(n => '\n  ' + n + ' shift ' + x[side][n]).join('');
+    out += '<rect class="hit" x="' + X.toFixed(1) + '" y="0" width="' + bw.toFixed(1) + '" height="' + H + '"><title>' + esc(tip) + '</title></rect>';
+  });
+  el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (side === 'pick' ? 'Pick' : 'Pack') + ' lines an hour by shift, this time yesterday to now">' + out + '</svg>';
+}
+/* the legend under each chart: every shift that worked in the window, its
+   lines on this side, then the last full hour */
+function shiftFoot(D, side, verb){
+  const names = (D && D.shifts) || [], tot = ((D && D.total) || {})[side] || {};
+  const lf = ((D && D.slots) || []).filter(x => !x.now).pop();
+  return names.filter(n => tot[n]).map(n => '<span class="sk"><i style="background:' + SHV(names.indexOf(n)) + '"></i>' + esc(n) + ' ' + n0(tot[n]) + '</span>').join('') +
+    (lf ? '<span>last full hour ' + hhmm(lf.h) + ': ' + n0(sumOf(lf[side])) + ' ' + verb + '</span>' : '');
+}
 const hhmm = h => { const t = ((h % 24) + 24) % 24; return (t === 0 ? 12 : t > 12 ? t - 12 : t) + (t < 12 ? 'a' : 'p'); };
 /* One side's lines in each hour of the shift. Pick and pack are drawn to
    the same scale (`best` is the taller of the two), so the two charts can
@@ -465,14 +518,25 @@ function packCard(pack, hrs){
   $('paR').textContent = hoursActive ? (lines / Math.max(0.25, hoursActive)).toFixed(1) : '-';
   $('paL').textContent = pack ? n0(lines) : '-';
   const av = hrs.hours.map(h => hr[h] || 0);
-  const best = Math.max.apply(null, hrs.pick.concat(av).map(v => v || 0).concat([1]));
-  hourBars($('pickChart'), hrs.hours, hrs.pick, hrs.nowH, 'pk', best);
-  hourBars($('packChart'), hrs.hours, av, hrs.nowH, 'pa', best);
-  $('packOpsSub').textContent = 'today · lines an hour';
-  /* the last full hour, both sides, so "are we keeping up" has a number */
-  const full = hrs.hours.filter(h => hrs.nowH == null || h < Math.floor(hrs.nowH)), lh = full.length ? full[full.length - 1] : null, li = hrs.hours.indexOf(lh);
-  $('pickNote').textContent = lh != null && li >= 0 ? 'last full hour ' + hhmm(lh) + ': ' + n0(hrs.pick[li]) + ' picked' : '';
-  $('packNote').textContent = lh != null && li >= 0 ? 'last full hour ' + hhmm(lh) + ': ' + n0(av[li]) + ' packed' : '';
+  /* the charts: this time yesterday to now, by shift, one scale for both */
+  const D = hrs.last24;
+  if(D && D.slots){
+    const best = Math.max(1, ...D.slots.map(x => Math.max(sumOf(x.pick), sumOf(x.pack))));
+    shiftBars($('pickChart'), D, 'pick', best);
+    shiftBars($('packChart'), D, 'pack', best);
+    $('pickOpsSub').textContent = 'since this time yesterday · lines an hour';
+    $('packOpsSub').textContent = 'since this time yesterday · lines an hour';
+    $('pickNote').innerHTML = shiftFoot(D, 'pick', 'picked');
+    $('packNote').innerHTML = shiftFoot(D, 'pack', 'packed');
+  } else {
+    const best = Math.max.apply(null, hrs.pick.concat(av).map(v => v || 0).concat([1]));
+    hourBars($('pickChart'), hrs.hours, hrs.pick, hrs.nowH, 'pk', best);
+    hourBars($('packChart'), hrs.hours, av, hrs.nowH, 'pa', best);
+    $('packOpsSub').textContent = 'today · lines an hour';
+    const full = hrs.hours.filter(h => hrs.nowH == null || h < Math.floor(hrs.nowH)), lh = full.length ? full[full.length - 1] : null, li = hrs.hours.indexOf(lh);
+    $('pickNote').textContent = lh != null && li >= 0 ? 'last full hour ' + hhmm(lh) + ': ' + n0(hrs.pick[li]) + ' picked' : '';
+    $('packNote').textContent = lh != null && li >= 0 ? 'last full hour ' + hhmm(lh) + ': ' + n0(av[li]) + ' packed' : '';
+  }
   /* the packers today, every shift of today together */
   const P = {};
   if(pack && pack.shifts) Object.values(pack.shifts).forEach(S => { if(S.day !== today) return;
@@ -503,7 +567,7 @@ function monthsCard(m){
 }
 
 async function loadAll(){
-  const [b, st, pick, pack, rep] = await Promise.all([get('/api/board'), get('/api/status'), get('/api/pickers?shift=live'), get('/api/packers?days=2&lite=1'), get('/api/replen')]);
+  const [b, st, pick, pack, rep, last24] = await Promise.all([get('/api/board'), get('/api/status'), get('/api/pickers?shift=live'), get('/api/packers?days=2&lite=1'), get('/api/replen'), get('/api/last24')]);
   feed(b, st);
   /* host view: this screen is the host PC, or the copy with the host code entered */
   document.body.classList.toggle('host', !!(st && st.server && st.server.hostView));
@@ -511,6 +575,7 @@ async function loadAll(){
   BOARD = b;
   shipCard(b); progCard(b); replCard(b, rep); lanesCard(b); nextCard(b);
   const hrs = pickCards(b, pick);
+  hrs.last24 = last24;
   packCard(pack, hrs);
 }
 async function loadMonths(){ monthsCard(await get('/api/months?months=6')); }
