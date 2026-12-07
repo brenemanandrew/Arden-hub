@@ -39,6 +39,15 @@
   .hc svg text.v{ font-weight:700; fill:var(--ink-2); }
   .hc svg text.now{ fill:var(--ink); }
   .hc svg .pk{ fill:#FFC000; } .hc svg .pa{ fill:#43a047; }
+  /* the 24-hour chart: one colour per shift, in the schedule's order (checked
+     for colour-blind separation); pick above the line, pack below it */
+  .hc{ --s0:#257de0; --s1:#f47230; --s2:#00b894; --s3:#6a4ce2; }
+  body.dark .hc{ --s0:#338ced; --s1:#e76624; --s2:#00a888; --s3:#9887ef; }
+  .hc svg .gapline{ stroke:var(--axis); stroke-width:1; stroke-dasharray:3 3; }
+  .hc svg .midn{ stroke:var(--axis); stroke-width:1; }
+  .hc svg text.day{ font-size:11px; font-weight:800; fill:var(--muted); letter-spacing:.06em; }
+  .hc svg .hit{ fill:transparent; } .hc svg .hit:hover{ fill:var(--ring); }
+  .hc h2 .w i{ display:none; }
   .hc svg .zero{ stroke:var(--axis); stroke-width:2; } .hc svg .zero.now{ stroke:var(--ink); }
   .hc .kfoot{ display:flex; align-items:center; gap:14px; border-top:1px solid var(--hair); padding-top:5px; margin-top:4px; font-size:12px; font-weight:700; color:var(--ink-2); }
   .hc .kfoot i{ display:inline-block; width:12px; height:11px; border-radius:2px; vertical-align:-1px; margin-right:5px; }
@@ -72,7 +81,7 @@
     <div class="hc">
       <h2><span class="w"><i style="background:#FFC000"></i>Pick</span><span class="n" id="pickTot"></span><span class="w"><i style="background:#43a047"></i>Pack</span><span class="n" id="packTot"></span><span class="r" id="kuSub"></span></h2>
       <div class="plot" id="kuPlot"></div>
-      <div class="kfoot"><span><i style="background:#FFC000"></i>pick lines, up</span><span><i style="background:#43a047"></i>pack lines, down</span><span class="note" id="kuNote"></span></div>
+      <div class="kfoot"><span id="kuKey" style="display:flex;gap:14px"></span><span class="note" id="kuNote"></span></div>
     </div>
   </section>
   <section class="halves">
@@ -190,51 +199,75 @@ const hhmm = h => { const t = ((h % 24) + 24) % 24; return (t === 0 ? 12 : t > 1
 /* one chart: pick lines up from the zero line, pack lines down from it, on
    one scale so the two shapes can be read against each other; the hour we
    are in is marked on the axis */
-function kuChart(hours, up, dn, nowH){
+/* this time yesterday to now: a column an hour, closed hours left out (a
+   dashed line marks where they were), pick lines stacked up from the zero
+   line and pack lines down from it, each split by the shift that did them */
+const SH_VAR = i => 'var(--s' + Math.min(3, i) + ')';
+function last24Chart(D){
   const plot = $('kuPlot');
-  if(!hours.length || !(up.some(v => v) || dn.some(v => v))){ plot.innerHTML = '<div class="empty">No lines in this shift yet.</div>'; return; }
-  const PW = 900, PH = 190, mid = 92, pad = 16, bw = PW / hours.length;
-  const best = Math.max.apply(null, up.concat(dn).map(v => v || 0).concat([1]));
+  const slots = (D && D.slots) || [];
+  const sum = m => Object.values(m || {}).reduce((t, v) => t + v, 0);
+  if(!slots.length || !slots.some(x => sum(x.pick) || sum(x.pack))){ plot.innerHTML = '<div class="empty">No lines since this time yesterday.</div>'; return; }
+  const names = D.shifts || [];
+  const PW = 900, PH = 190, mid = 92, pad = 16, bw = PW / slots.length;
+  const best = Math.max(1, ...slots.map(x => Math.max(sum(x.pick), sum(x.pack))));
   const scale = (mid - pad - 14) / best;
   let out = '';
-  hours.forEach((h, i) => {
-    const u = up[i] || 0, d = dn[i] || 0, x = i * bw, now = nowH != null && Math.floor(nowH) === h;
-    const cx = (x + bw / 2).toFixed(1), x0 = (x + bw * .12).toFixed(1), w = (bw * .76).toFixed(1);
-    if(u){ const hh = u * scale; out += '<rect class="pk" x="' + x0 + '" y="' + (mid - hh).toFixed(1) + '" width="' + w + '" height="' + hh.toFixed(1) + '" rx="2"></rect>' +
-      '<text class="v" x="' + cx + '" y="' + (mid - hh - 3).toFixed(1) + '" text-anchor="middle">' + u + '</text>'; }
-    if(d){ const hh = d * scale; out += '<rect class="pa" x="' + x0 + '" y="' + (mid + 3) + '" width="' + w + '" height="' + hh.toFixed(1) + '" rx="2"></rect>' +
-      '<text class="v" x="' + cx + '" y="' + (mid + 3 + hh + 12).toFixed(1) + '" text-anchor="middle">' + d + '</text>'; }
-    out += '<line class="zero' + (now ? ' now' : '') + '" x1="' + x0 + '" x2="' + (x + bw * .88).toFixed(1) + '" y1="' + mid + '" y2="' + mid + '"></line>';
-    out += '<text class="' + (now ? 'now' : '') + '" x="' + cx + '" y="' + (PH - 3) + '" text-anchor="middle">' + hhmm(h) + '</text>';
+  slots.forEach((x, i) => {
+    const X = i * bw, x0 = X + bw * .12, w = bw * .76, cx = (X + bw / 2).toFixed(1);
+    /* a jump over closed hours, or over midnight, is marked between columns */
+    const prev = slots[i - 1];
+    if(prev && x.at - prev.at > 3600000) out += '<line class="gapline" x1="' + X.toFixed(1) + '" x2="' + X.toFixed(1) + '" y1="6" y2="' + (PH - 16) + '"><title>closed ' + hhmm(prev.h + 1) + ' to ' + hhmm(x.h) + '</title></line>';
+    else if(prev && x.h === 0) out += '<line class="midn" x1="' + X.toFixed(1) + '" x2="' + X.toFixed(1) + '" y1="6" y2="' + (PH - 16) + '"></line>';
+    if(i === 0 || x.key !== prev.key) out += '<text class="day" x="' + (X + 3).toFixed(1) + '" y="11">' + new Date(x.at).toLocaleDateString(undefined, { weekday: 'short' }).toUpperCase() + '</text>';
+    const stack = (m, up) => {
+      let y = up ? mid : mid + 3, s2 = '';
+      names.forEach((nm, k) => {
+        const v = (m || {})[nm] || 0; if(!v) return;
+        const hh = Math.max(1, v * scale - 2);           // 2px gap between segments
+        const yy = up ? y - hh : y;
+        s2 += '<rect x="' + x0.toFixed(1) + '" y="' + yy.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="2" style="fill:' + SH_VAR(k) + '"></rect>';
+        y = up ? yy - 2 : y + hh + 2;
+      });
+      return { s2, end: y };
+    };
+    const pu = stack(x.pick, true), pd = stack(x.pack, false);
+    out += pu.s2 + pd.s2;
+    const tu = sum(x.pick), td = sum(x.pack);
+    if(tu) out += '<text class="v" x="' + cx + '" y="' + (pu.end - 2).toFixed(1) + '" text-anchor="middle">' + tu + '</text>';
+    if(td) out += '<text class="v" x="' + cx + '" y="' + (pd.end + 10).toFixed(1) + '" text-anchor="middle">' + td + '</text>';
+    out += '<line class="zero' + (x.now ? ' now' : '') + '" x1="' + x0.toFixed(1) + '" x2="' + (x0 + w).toFixed(1) + '" y1="' + mid + '" y2="' + mid + '"></line>';
+    out += '<text class="' + (x.now ? 'now' : '') + '" x="' + cx + '" y="' + (PH - 3) + '" text-anchor="middle">' + hhmm(x.h) + '</text>';
+    const tip = new Date(x.at).toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + hhmm(x.h) + (x.now ? ' (this hour so far)' : '') +
+      '\npicked ' + tu + names.filter(n => (x.pick || {})[n]).map(n => '\n  ' + n + ': ' + x.pick[n]).join('') +
+      '\npacked ' + td + names.filter(n => (x.pack || {})[n]).map(n => '\n  ' + n + ': ' + x.pack[n]).join('');
+    out += '<rect class="hit" x="' + X.toFixed(1) + '" y="0" width="' + bw.toFixed(1) + '" height="' + PH + '"><title>' + esc(tip) + '</title></rect>';
   });
-  plot.innerHTML = '<svg viewBox="0 0 ' + PW + ' ' + PH + '" preserveAspectRatio="none">' + out + '</svg>';
+  plot.innerHTML = '<svg viewBox="0 0 ' + PW + ' ' + PH + '" preserveAspectRatio="none" role="img" aria-label="Pick and pack lines an hour by shift, this time yesterday to now">' + out + '</svg>';
+  /* legend: every shift that did any work in the window, in schedule order */
+  const seen = names.filter(n => (D.total.pick || {})[n] || (D.total.pack || {})[n]);
+  $('kuKey').innerHTML = seen.map(n => '<span><i style="background:' + SH_VAR(names.indexOf(n)) + '"></i>' + esc(n) + ' ' + n0((D.total.pick || {})[n] || 0) + ' / ' + n0((D.total.pack || {})[n] || 0) + '</span>').join('') +
+    '<span>picked above the line, packed below</span>';
 }
 async function loadHours(){
-  let pick = null, pack = null;
+  let pick = null, pack = null, D = null;
   try{ pick = await (await fetch('/api/pickers?shift=live', { cache: 'no-store' })).json(); }catch(e){}
   try{ pack = await (await fetch('/api/packers?days=2&lite=1', { cache: 'no-store' })).json(); }catch(e){}
+  try{ D = await (await fetch('/api/last24', { cache: 'no-store' })).json(); }catch(e){}
   const live = pick && pick.live;
-  let hours = (pick && pick.series && pick.series.by === 'hour') ? pick.series.x.slice() : [];
-  if(!hours.length && live){ for(let h = Math.floor(live.start); h < Math.ceil(live.end); h++) hours.push(h % 24); }
-  if(!hours.length) hours = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
-  const nowH = live ? live.nowH : new Date().getHours() + new Date().getMinutes() / 60;
-  /* pick: the crew's lines in each hour of the running shift */
-  const crew = (pick && pick.series && pick.series.crew) || [];
-  const pv = hours.map((h, i) => { const c = pick && pick.series && pick.series.by === 'hour' ? crew[i] : null; return c ? (c.lines || c.picks || 0) : 0; });
+  /* the header keeps the running shift's figures */
   const ps = (pick && pick.summary) || {};
   $('pickTot').textContent = n0(ps.lines != null ? ps.lines : ps.picks) + ' lines' + (ps.pct != null ? ' · ' + ps.pct + '% of standard' : '');
-  /* pack: lines into cartons in each clock hour today, every shift together */
   const today = (() => { const d = new Date(); const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); })();
-  const hr = {}; let lines = 0, hoursActive = 0, packers = 0;
-  if(pack && pack.shifts) Object.values(pack.shifts).forEach(S => { if(S.day !== today) return; lines += S.lines || 0; hoursActive += S.hours || 0; packers += S.people || 0; for(const h in (S.hr || {})) hr[h] = (hr[h] || 0) + S.hr[h]; });
-  const av = hours.map(h => hr[h] || 0);
+  let lines = 0, hoursActive = 0;
+  if(pack && pack.shifts) Object.values(pack.shifts).forEach(S => { if(S.day !== today) return; lines += S.lines || 0; hoursActive += S.hours || 0; });
   $('packTot').textContent = n0(lines) + ' lines' + (hoursActive ? ' · ' + (lines / Math.max(0.25, hoursActive)).toFixed(1) + '/h' : '');
-  $('kuSub').textContent = (live ? live.label : 'today') + ' · lines an hour';
-  /* the pace of the last full hour, both sides, so "are we keeping up" has a number */
-  const lastFull = hours.filter(h => nowH == null || h < Math.floor(nowH));
-  const lh = lastFull.length ? lastFull[lastFull.length - 1] : null, li = hours.indexOf(lh);
-  $('kuNote').textContent = lh != null && li >= 0 ? 'last full hour ' + hhmm(lh) + ': ' + n0(pv[li]) + ' picked · ' + n0(av[li]) + ' packed' : '';
-  kuChart(hours, pv, av, nowH);
+  $('kuSub').textContent = (live ? live.label + ' · ' : '') + 'this time yesterday to now · lines an hour';
+  /* the last full hour, both sides, so "are we keeping up" has a number */
+  const sl = (D && D.slots) || [], lf = sl.filter(x => !x.now).pop();
+  const sum = m => Object.values(m || {}).reduce((t, v) => t + v, 0);
+  $('kuNote').textContent = lf ? 'last full hour ' + hhmm(lf.h) + ': ' + n0(sum(lf.pick)) + ' picked · ' + n0(sum(lf.pack)) + ' packed' : '';
+  last24Chart(D);
 }
 function loadAll(){ loadBoard(); loadHours(); }
 loadAll();

@@ -468,6 +468,9 @@ class Api {
       const sh = String(u.query.shift || '');
       return this.json(res, this.app.packhist.person(who, days, (sh && sh !== 'all') ? sh : null));
     }
+    /* the front page chart: pick and pack lines an hour by shift, this time
+       yesterday to now, closed hours left out */
+    if(p === '/api/last24') return this.json(res, require('./last24').build(this.app));
     if(p === '/api/packers'){
       if(!this.app.packhist) return this.json(res, { error: 'not available' }, 404);
       const days = Math.max(1, Math.min(120, parseInt(u.query.days, 10) || 14));
