@@ -108,12 +108,21 @@
     if(mode === 'order'){ const ids = l.toteIds || []; return ids.length ? ('tote ' + ids[0] + (ids.length > 1 ? ' +' + (ids.length - 1) : '')) : ''; }
     return l.orders.length > 1 ? l.orders.length + ' orders' : (l.orders[0] ? l.orders[0].doc : '');
   }
+  /* ages count only the hours the building is open; the hover says when it
+     was really staged, so a lane that sat overnight is explained, not hidden */
+  function stagedNote(l){
+    if(!l.staged || l.wallMin == null || l.wallMin - (l.ageMin || 0) < 30) return '';
+    const d = new Date(l.staged), h = d.getHours(), when = (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+    const sameDay = d.toDateString() === new Date().toDateString();
+    const old = Date.now() - l.staged > 6 * 86400000;
+    return ' of open time (staged ' + (sameDay ? '' : d.toLocaleDateString(undefined, old ? { month: 'short', day: 'numeric' } : { weekday: 'short' }) + ' ') + when + ', the clock stops while the building is closed)';
+  }
   function laneCard(l, oldestBin){
     const cls = ['lane', l.hosp ? 'hosp-lane' : (l.totes ? l.band : 'empty')];
     if(l.ready) cls.push('ready');
     if(l.bin === oldestBin) cls.push('oldest');
     if(l.totes && !l.hosp && (l.orders.some(o => o.loose || !o.known) || (l.alsoIn && l.alsoIn.length))) cls.push('exception');
-    const tip = l.bin + (l.totes ? ': ' + l.totes + ' tote(s), oldest ' + l.age + '\n' + l.orders.map(o => o.doc + (o.complete ? ' ready' : ' ' + o.openLines + ' to pick')).join('\n') + (l.toteIds && l.toteIds.length ? '\ntotes ' + l.toteIds.join(', ') : '') : ': open');
+    const tip = l.bin + (l.totes ? ': ' + l.totes + ' tote(s), oldest ' + l.age + stagedNote(l) + '\n' + l.orders.map(o => o.doc + (o.complete ? ' ready' : ' ' + o.openLines + ' to pick')).join('\n') + (l.toteIds && l.toteIds.length ? '\ntotes ' + l.toteIds.join(', ') : '') : ': open');
     return '<div class="' + cls.join(' ') + '" title="' + esc(tip) + '">' +
       '<div class="lhead"><span class="bin">' + esc(l.bin) + '</span>' + (l.totes ? '<span class="age">' + esc(l.age) + '</span>' : '') + '</div>' +
       (l.multi ? '<div class="multi">' + l.orders.length + '</div>' : '') +
@@ -186,8 +195,8 @@
         go: '#map', label: 'Lane map' });
     }
     /* pace only speaks when there is a goal to be behind */
-    if(p.goal > 0 && p.onPace && p.onPace.behind > 0){
-      out.push({ level: 'warn', what: p.onPace.behind + ' behind where the day should be',
+    if(p.goal > 0 && p.onPace === false && p.shift){
+      out.push({ level: 'warn', what: 'On track for ' + (p.projected || 0) + ' of ' + p.goal + ' orders',
         detail: p.ordersClearedToday + ' of ' + p.goal + ' cleared' + (p.hoursLeft ? ', ' + p.hoursLeft + ' h left' : ''),
         go: '#pace', label: 'Pace' });
     }
@@ -265,7 +274,8 @@
   function paceChart(p, opts){
     opts = opts || {};
     const [h0, h1] = p.hourRange;
-    const hours = []; for(let h = h0; h <= h1; h++) hours.push(h);
+    const shut = p.closedHours || [];
+    const hours = []; for(let h = h0; h <= h1; h++) if(shut.indexOf(h) < 0) hours.push(h);
     const W = opts.width || 600, H = opts.height || 160, padL = 28, padB = 22, padT = 14;
     const plotW = W - padL - 6, plotH = H - padB - padT;
     const max = Math.max(1, ...hours.map(h => Math.max(p.byHour.today[h] || 0, p.byHour.yesterday[h] || 0)));
@@ -293,8 +303,8 @@
     return s;
   }
   function paceTable(p){
-    const [h0, h1] = p.hourRange; let rows = '';
-    for(let h = h0; h <= h1; h++) rows += '<tr><td>' + (h % 12 || 12) + (h < 12 ? ' am' : ' pm') + '</td><td class="n">' + (p.byHour.today[h] || 0) + '</td><td class="n">' + (p.byHour.yesterday[h] || 0) + '</td></tr>';
+    const [h0, h1] = p.hourRange, shut = p.closedHours || []; let rows = '';
+    for(let h = h0; h <= h1; h++) if(shut.indexOf(h) < 0) rows += '<tr><td>' + (h % 12 || 12) + (h < 12 ? ' am' : ' pm') + '</td><td class="n">' + (p.byHour.today[h] || 0) + '</td><td class="n">' + (p.byHour.yesterday[h] || 0) + '</td></tr>';
     return '<table class="tv"><thead><tr><th>Hour</th><th class="n">Today</th><th class="n">Yesterday</th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
 

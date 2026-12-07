@@ -11,6 +11,8 @@ const os = require('os');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const board = require('./board');
+const boardModel = board;
+const schedule = require('./schedule');
 const model = require('./model');
 const months = require('./months');
 const feed = require('./feedcrypt');
@@ -642,6 +644,17 @@ class Api {
       const todayK = /^\d{4}-\d{2}-\d{2}$/.test(sv.asOfDate || '') ? sv.asOfDate : model.dayKey(new Date());
       body.areaUsual = a.pickers ? a.pickers.areaUsual(14, todayK) : null;
       body.linesSeen = a.lines ? a.lines.payload() : null;
+      /* the open hours of the last fortnight and the next two days, so the
+         classic board counts lane ages and dwell the way the server does:
+         the clock stops while the building is closed */
+      {
+        const clk = schedule.clock(boardModel.schedOf(a));
+        const d0 = new Date(); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - 14);
+        const hhmm = h => { const m = Math.round((h % 24) * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+        body.openHours = { basis: clk.none ? 'clock' : 'open hours', days: clk.days(d0.getTime(), 17),
+          /* the board's shift pattern is this schedule now, not its own list */
+          shifts: boardModel.schedOf(a).map(x => ({ name: x.name, start: hhmm(x.start), end: hhmm(x.end), days: x.days.slice() })) };
+      }
       {
         const c = this._dataCache[slim ? 'slim' : 'full'] = { etag, raw: Buffer.from(JSON.stringify(body)), gz: null, gzP: null };
         c.gzP = new Promise(done => zlib.gzip(c.raw, { level: 4 }, (e, b) => { if(!e) c.gz = b; done(); }));
@@ -904,6 +917,7 @@ class Api {
   lanesSummary(){
     const d = this.app.ingest.derived;
     const now = Date.now();
+    const clk = schedule.clock(boardModel.schedOf(this.app));
     const out = { at: d.at, lanes: [], errors: d.errors };
     if(d.lanes){
       const o = d.orders || { cgDoc: {}, docStatus: {} };
@@ -911,7 +925,7 @@ class Api {
         const l = d.lanes.lanes[bin];
         const docs = l.orders.map(cg => o.cgDoc[cg] || ('CG ' + cg));
         const complete = l.orders.length ? l.orders.every(cg => o.docStatus[o.cgDoc[cg]] === 'complete') : null;
-        out.lanes.push({ bin, totes: l.hus, orders: l.orders, documents: docs, oldest: l.oldest, ageHours: Math.round((now - l.oldest) / 36000) / 100, picksComplete: complete, d8: !!l.d8 });
+        out.lanes.push({ bin, totes: l.hus, orders: l.orders, documents: docs, oldest: l.oldest, ageHours: Math.round((now - l.oldest) / 36000) / 100, openHours: Math.round(clk.workMs(l.oldest, now) / 36000) / 100, picksComplete: complete, d8: !!l.d8 });
       }
       out.looseTotes = d.lanes.cgWhere; out.international = d.lanes.intl; out.d8Orders = d.lanes.d8Orders; out.totesInLanes = d.lanes.totes;
     }
@@ -949,8 +963,8 @@ class Api {
     }
     if(kind === 'lanes'){
       const s = this.lanesSummary();
-      const rows = [['lane', 'totes', 'orders', 'documents', 'oldest_staged', 'hours_staged', 'picks_complete']]
-        .concat(s.lanes.map(l => [l.bin, l.totes, l.orders.join(' '), l.documents.join(' '), fmtLocal(l.oldest), l.ageHours, l.picksComplete == null ? '' : (l.picksComplete ? 'yes' : 'no')]));
+      const rows = [['lane', 'totes', 'orders', 'documents', 'oldest_staged', 'hours_staged', 'open_hours_staged', 'picks_complete']]
+        .concat(s.lanes.map(l => [l.bin, l.totes, l.orders.join(' '), l.documents.join(' '), fmtLocal(l.oldest), l.ageHours, l.openHours, l.picksComplete == null ? '' : (l.picksComplete ? 'yes' : 'no')]));
       return send(rows, s, 'lanes');
     }
     if(kind === 'dwell'){

@@ -2432,7 +2432,7 @@ function renderTop5(now, onBoard){
   const rows = [];
   Object.keys(state.lanes).forEach(b => {
     if(onBoard.has(b) && !laneConfirmedComplete(state.lanes[b], now)){
-      rows.push({ bin:b, age: now - state.lanes[b].oldest });
+      rows.push({ bin:b, age: openMs(state.lanes[b].oldest, now) });
     }
   });
   rows.sort((a,b) => b.age - a.age);
@@ -2501,7 +2501,7 @@ function render(){
       el.title = bin + ' - empty';
       return;
     }
-    const hrs = (now - lane.oldest) / 3600000;
+    const hrs = openH(lane.oldest, now);
     ageEl.textContent = hrs.toFixed(1);
     ageEl.classList.toggle('oldest', bin === oldestBin);
     well.classList.toggle('oldest-flag', bin === oldestBin);
@@ -3675,6 +3675,8 @@ function fillDisplayTab(){
   const gd = document.getElementById('setGreenDone');
   if(gd) gd.checked = settings.greenComplete !== false;
   const shTa = document.getElementById('setShifts');
+  if(shTa) shTa.readOnly = !!SCHED_SHIFTS;
+  if(shTa && SCHED_SHIFTS){ const hn = shTa.parentNode.querySelector('.hint'); if(hn) hn.textContent = 'Read from The working week on the admin page. Change the hours there and this follows.'; }
   if(shTa) shTa.value = shiftList().map(x =>
     [x.name, x.start, x.end, (x.days || []).join('')].join(', ')).join('\n');
   const rw = document.getElementById('setRptWarn');
@@ -3878,7 +3880,7 @@ function commitDisplayTab(){
       if(!p2[0] || hhmm(p2[1]) == null || hhmm(p2[2]) == null || !days.length) return;
       parsed.push({ name:p2[0], start:p2[1], end:p2[2], days:days });
     });
-    if(parsed.length) settings.shifts = parsed;
+    if(parsed.length && !SCHED_SHIFTS) settings.shifts = parsed;
   }
   const rw2 = document.getElementById('setRptWarn');
   if(rw2){ const v = parseInt(rw2.value, 10); if(!isNaN(v) && v >= 5) settings.reportWarnMin = v; }
@@ -4320,10 +4322,22 @@ async function readReportFiles(){
   }
   _srvOk = true;
   applyServerStatus(payload.status);
+  OPEN_DAYS = (payload.openHours && payload.openHours.days) || null;
+  SCHED_SHIFTS = (payload.openHours && payload.openHours.shifts && payload.openHours.shifts.length) ? payload.openHours.shifts : null;
   /* The host keeps the dwell log and usage counts; this screen only shows them. */
   if(payload.dwell){
     openTotes = payload.dwell.open || {};
-    completedLog = payload.dwell.completed || [];
+    /* dwell in open hours: a tote staged at 11pm and cleared at 8am sat for
+       an hour and a half of anybody's time, not nine. wallMs keeps the real
+       figure; past the cap is judged on open hours too, so a weekend does not
+       push a real tote off the books */
+    const capMs = Math.max(1, settings.dwellCap || DWELL_CAP_DEFAULT) * 3600000;
+    completedLog = (payload.dwell.completed || []).map(r => {
+      const st = r.stagedSince || r.firstSeen;
+      if(!st || !r.departed) return r;
+      const w = openMs(st, r.departed);
+      return Object.assign({}, r, { wallMs: r.dwellMs, dwellMs: w, stale: w > capMs ? 1 : 0 });
+    });
     const u = payload.dwell.usage || {};
     laneUse = u.use || {}; laneUseSnaps = u.snaps || 0;
   }
@@ -5044,6 +5058,9 @@ function hhmm(t){
   return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
 }
 function shiftList(){
+  /* the schedule on the picker page when the server sends it: one place to
+     set the hours, so 2nd shift and weekends are not "no shift" here */
+  if(SCHED_SHIFTS) return SCHED_SHIFTS;
   const l = settings.shifts;
   return (Array.isArray(l) && l.length) ? l : [{ name:'Day', start:'07:00', end:'15:30', days:[1,2,3,4,5] }];
 }
@@ -5102,6 +5119,49 @@ function refNow(){
   return (t > endOfToday()) ? endOfToday() : t;
 }
 
+/* ---- open hours ----
+   Lane ages, dwell and the rolling rates count only the hours the building
+   is open by the schedule on the picker page (the server sends each day's
+   open windows with the data). Overnight nothing is aging, because nobody is
+   here to clear it. A day the server did not send counts every hour. */
+let OPEN_DAYS = null, SCHED_SHIFTS = null;
+function dayOpen(day0){
+  if(!OPEN_DAYS) return null;
+  const w = OPEN_DAYS[dayKey(new Date(day0))];
+  return w ? w.map(([a, b]) => [day0 + a * 3600000, day0 + b * 3600000]) : null;
+}
+function openMs(from, to){
+  if(!(from < to)) return 0;
+  if(!OPEN_DAYS) return to - from;
+  let t = 0;
+  const d = new Date(from); d.setHours(0, 0, 0, 0);
+  for(let n = 0; d.getTime() < to && n < 400; n++){
+    const a0 = d.getTime(); d.setDate(d.getDate() + 1); d.setHours(0, 0, 0, 0);
+    const wins = dayOpen(a0) || [[a0, d.getTime()]];
+    wins.forEach(([a, b]) => { const x = Math.max(a, from), y = Math.min(b, to); if(y > x) t += y - x; });
+  }
+  return t;
+}
+function openH(from, to){ return openMs(from, to) / 3600000; }
+/* the moment `ms` of open time before `to` */
+function openBack(to, ms){
+  if(!OPEN_DAYS) return to - ms;
+  let left = ms;
+  const d = new Date(to); d.setHours(0, 0, 0, 0);
+  for(let n = 0; n < 30; n++){
+    const a0 = d.getTime(), next = new Date(a0); next.setDate(next.getDate() + 1); next.setHours(0, 0, 0, 0);
+    const wins = (dayOpen(a0) || [[a0, next.getTime()]]).slice().reverse();
+    for(const [a, b] of wins){
+      const y = Math.min(b, to);
+      if(y <= a) continue;
+      if(y - a >= left) return y - left;
+      left -= y - a;
+    }
+    d.setDate(d.getDate() - 1); d.setHours(0, 0, 0, 0);
+  }
+  return to - ms;
+}
+
 /* Every staging/D8 lane currently holding a tote, with its order list and age.
    The stat strip is scoped to today: totes staged today plus anything older
    that is still sitting there, since an aged tote is the thing worth seeing. */
@@ -5138,7 +5198,7 @@ function stagedSnapshot(now){
     const st = (state.docStatus || {})[doc];
     if(st === 'complete') complete++;
     else { notComplete++; if(!st) unknown++; }
-    if((now - rec.oldest) / 3600000 >= 3) over3++;
+    if(openH(rec.oldest, now) >= 3) over3++;
     if(rec.oldest < t0) carried++;
   });
   return { docs, orders: Object.keys(docs).length, complete, notComplete,
@@ -5184,7 +5244,7 @@ function kpi5Tile(now, snap){
     const gone = (completedLog || []).filter(r => r.departed >= t0 && !r.stale);
     const orders = new Set(gone.map(r => r.order).filter(Boolean));
     const yGone = (completedLog || []).filter(r =>
-      r.departed >= t0 - 86400000 && r.departed < t0 && !r.stale);
+      r.departed >= t0 - 86400000 && r.departed < Math.min(t0, refNow() - 86400000) && !r.stale);
     const yOrders = new Set(yGone.map(r => r.order).filter(Boolean)).size;
     const sub = yOrders ? ('yesterday ' + yOrders + ' by this time of day') : 'since logging started';
     const pct = yOrders ? Math.min(100, (orders.size / yOrders) * 100) : (orders.size ? 100 : 0);
@@ -5216,7 +5276,7 @@ function kpi5Tile(now, snap){
   if(mode === 'ontime'){
     const docs = Object.keys(snap.docs);
     if(!docs.length) return kpiTile('k-green', '--', null, 'Staged Within Target', 'nothing staged', null, '', 'ontime');
-    const ok = docs.filter(d => (now - snap.docs[d].oldest) / 3600000 < red).length;
+    const ok = docs.filter(d => openH(snap.docs[d].oldest, now) < red).length;
     const pct = (ok / docs.length) * 100;
     const cls = pct >= 90 ? 'k-green' : (pct >= 75 ? 'k-amber' : 'k-red');
     const c = pct >= 90 ? '#4caf50' : (pct >= 75 ? '#FFC000' : '#ff5f56');
@@ -5227,7 +5287,7 @@ function kpi5Tile(now, snap){
   // oldest
   let oldDoc = null, oldHrs = 0, oldLane = '';
   Object.keys(snap.docs).forEach(doc => {
-    const h = (now - snap.docs[doc].oldest) / 3600000;
+    const h = openH(snap.docs[doc].oldest, now);
     if(h > oldHrs){ oldHrs = h; oldDoc = doc; oldLane = snap.docs[doc].lane || ''; }
   });
   if(!oldDoc) return kpiTile('k-green', '--', null, 'Oldest Order Waiting', 'nothing staged', null, '', 'oldest');
@@ -5339,6 +5399,9 @@ function freshestMark(){
   return m || null;
 }
 function feedIsStale(now){
+  /* nobody is here to fix it while the building is closed, and the pulls
+     may well be paused; the phone alert keeps the same hours */
+  if(OPEN_DAYS && !openMs(now - 60000, now)) return false;
   const mark = freshestMark() || state.lastRefresh;
   if(!mark) return true;
   return (now - mark) > (settings.staleMin || 30) * 60000;
@@ -5652,8 +5715,11 @@ function workLoad(){
   };
   const hm = t => { const m = String(t || '').match(/(\d{1,2}):(\d{2})/);
                     return m ? parseInt(m[1],10) + parseInt(m[2],10)/60 : null; };
-  const startH = hm(settings.shiftStart) || 6;
-  const endH   = hm(settings.shiftEnd)   || 14.5;
+  /* the shift that is on, from the schedule; the old fixed times only when
+     there is none */
+  const curSh = currentShift(refNow());
+  const startH = curSh ? (curSh.from - startOfToday()) / 3600000 : (hm(settings.shiftStart) || 6);
+  const endH   = curSh ? (curSh.to - startOfToday()) / 3600000 : (hm(settings.shiftEnd) || 14.5);
   const nowD = new Date(refNow());
   const nowH = asOfDate() && A.maxHour != null ? A.maxHour
              : nowD.getHours() + nowD.getMinutes()/60;
@@ -5695,7 +5761,7 @@ function workLoad(){
           '<span class="wl-tick" style="left:' + Math.min(99.4, tickW).toFixed(2) +
           '%" title="goal ' + Math.round(r.target) + ' tasks at ' + r.kpiRate.toFixed(1) +
           '/hr over ' + goalHrs.toFixed(1) + 'h' +
-          (inShift ? (' to ' + (settings.shiftEnd || '14:30')) : ' (full shift)') +
+          (inShift ? (' to ' + (curSh ? kuClock(curSh.to) : (settings.shiftEnd || '14:30'))) : ' (full shift)') +
           '"></span>') +
       '</span>' +
       '<span class="wl-nums"><b>' + r.open + '</b><em>' + hrs(r.est) + '</em></span>' +
@@ -5708,7 +5774,7 @@ function workLoad(){
         '<i class="k1"></i>open tasks' +
         '<i class="k2"></i>time to clear' +
         '<i class="k3"></i>goal from KPI rate' +
-        (inShift ? ' to ' + (settings.shiftEnd || '14:30') : ' (full shift)') +
+        (inShift ? ' to ' + (curSh ? kuClock(curSh.to) : (settings.shiftEnd || '14:30')) : ' (full shift)') +
       '</span></div>' +
     body +
   '</div>';
@@ -5932,7 +5998,7 @@ function renderDwellMix(now){
   let b1 = 0, b2 = 0, b3 = 0;
   Object.keys(state.lanes || {}).forEach(b => {
     const z = binZone(b); if(z !== 'STAGE' && z !== 'D8') return;
-    const h = (now - state.lanes[b].oldest) / 3600000;
+    const h = openH(state.lanes[b].oldest, now);
     if(h < yel) b1++; else if(h < red) b2++; else b3++;
   });
   /* Centre shows the mean hours across every occupied lane, so the card's
@@ -5947,7 +6013,7 @@ function renderDwellMix(now){
   let stale = 0;
   Object.keys(state.lanes || {}).forEach(b => {
     const z = binZone(b); if(z !== 'STAGE' && z !== 'D8') return;
-    const h = (now - state.lanes[b].oldest) / 3600000;
+    const h = openH(state.lanes[b].oldest, now);
     if(h > DWELL_CAP || h < 0){ stale++; return; }
     hrsAll.push(h);
   });
@@ -5974,7 +6040,7 @@ function miniLane(bin, now){
   const lane = (state.lanes || {})[bin.toUpperCase()];
   const short = bin.replace(/^[A-Z]+\d*-/i, '');
   if(!lane) return '<div class="mini-lane" title="' + bin + ' - empty"><b>' + short + '</b></div>';
-  const hrs = (now - lane.oldest) / 3600000;
+  const hrs = openH(lane.oldest, now);
   const c = rgb(bandColor(ageBand(hrs)));
   const light = lum(bandColor(ageBand(hrs))) > 140;
   return '<div class="mini-lane full' + (light ? '' : ' ondark') + '" style="background:' + c + ';" title="' +
@@ -6001,7 +6067,7 @@ function fillLayout(zones, now){
     const bins = z.row1.concat(z.row2);
     if(!bins.length) return '';
     const used = bins.filter(b => (state.lanes || {})[b.toUpperCase()]);
-    const hot = used.filter(b => (now - state.lanes[b.toUpperCase()].oldest) / 3600000 >= red).length;
+    const hot = used.filter(b => openH(state.lanes[b.toUpperCase()].oldest, now) >= red).length;
     const pct = (used.length / bins.length) * 100;
     return '<div class="fill-row"><div class="fill-lab">' + z.label + '</div>' +
       '<div class="fill-track"><div class="fill-bar" style="width:' + pct.toFixed(1) + '%;background:' +
@@ -6044,7 +6110,7 @@ function heatBlob(bin, now, cx, cy, w, h, maxHus){
   const lane = (state.lanes || {})[bin.toUpperCase()];
   if(!lane) return '';
   const cap = Math.max(1, settings.dwellCap || DWELL_CAP_DEFAULT);
-  const hrs = Math.min((now - lane.oldest) / 3600000, cap);
+  const hrs = Math.min(openH(lane.oldest, now), cap);
   const t = Math.min(1, hrs / ((settings.redHr || 2) * 2.5));
   const hus = lane.hus || 1;
   const k = Math.min(1, hus / Math.max(1, maxHus));
@@ -6227,7 +6293,7 @@ function floorOverlay(now, A){
   eLanes.forEach((b, i) => {
     const lane = (state.lanes || {})[b.toUpperCase()];
     if(!lane) return;
-    const hrs = Math.min((now - lane.oldest) / 3600000, cap);
+    const hrs = Math.min(openH(lane.oldest, now), cap);
     blobs += blob(eX0 + i * eW + eW / 2, eTop + eH / 2, eW, eH,
                   Math.min(1, hrs / hotHrs), (lane.hus || 1) / maxHus,
                   b + ' - ' + (lane.hus || 0) + ' totes, ' + hrs.toFixed(1) + ' hr');
@@ -6351,8 +6417,8 @@ function flowStats(now){
     backlog++;
     if(!st) continue;
     arr.push(st);
-    const age = (now - st) / 3600000;
-    if(age > capH) pastCap++; else oldest = Math.max(oldest, now - st);
+    const age = openH(st, now);
+    if(age > capH) pastCap++; else oldest = Math.max(oldest, openMs(st, now));
   }
   (completedLog || []).forEach(r => {
     if(r.stale) return;
@@ -6364,8 +6430,10 @@ function flowStats(now){
      that started six hours ago. Three hours is long enough that one truck
      does not swing it and short enough to still be now. Early in a day
      there is less than that to go on, so the window is whatever there is. */
-  const span = Math.max(3600000, Math.min(3 * 3600000, now - t0));
-  const since = now - span, hrs = span / 3600000;
+  /* three hours of OPEN time: at 7am that reaches back into last night's
+     shift rather than measuring six empty hours */
+  const span = 3 * 3600000;
+  const since = openBack(now, span), hrs = span / 3600000;
   const inRate = arr.filter(x => x >= since).length / hrs;
   const outRate = dep.filter(x => x >= since).length / hrs;
 
@@ -6376,9 +6444,13 @@ function flowStats(now){
      reads as a stoppage. */
   const h0 = new Date(now); h0.setMinutes(0, 0, 0);
   const buckets = [];
-  for(let i = 7; i >= 0; i--){
+  /* the last eight hours the building was open: closed hours are skipped
+     rather than drawn as hours where nothing moved */
+  for(let i = 0, n = 0; n < 8 && i < 24 * 8; i++){
     const a = h0.getTime() - i * 3600000, b = a + 3600000;
-    buckets.push({ at: a, part: i === 0,
+    if(i > 0 && !openMs(a, b)) continue;
+    n++;
+    buckets.unshift({ at: a, part: i === 0,
                    inn: arr.filter(x => x >= a && x < b).length,
                    out: dep.filter(x => x >= a && x < b).length });
   }
@@ -6729,7 +6801,7 @@ function pvLane(bin, now, hosp){
     return '<div class="pv-lane"><div class="pv-age">--</div>' +
            '<div class="pv-name">' + bin + '</div><div class="pv-well"></div></div>';
   }
-  const hrs = (now - lane.oldest) / 3600000;
+  const hrs = openH(lane.oldest, now);
   const band = ageBand(hrs);
   /* The same authority, and the same picture: a finished lane turns green and
      its age moves to a stripe along the bottom, the way the full-size lane

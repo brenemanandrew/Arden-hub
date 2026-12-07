@@ -7,6 +7,7 @@
      how full is staging              -> summary + zones
    Everything the TV and the ops page draw comes from build(). */
 const model = require('./model');
+const schedule = require('./schedule');
 
 const DEFAULT_LANES = {
   row1: ['E00-01', 'E00-02', 'E00-03', 'E00-04', 'E00-05', 'E00-06', 'E00-07', 'E00-08', 'E00-09',
@@ -73,10 +74,21 @@ function currentShift(settings, now){
   return best;
 }
 
+/* The schedule on the picker page: one place for the hours. On the cloud
+   copy it comes in with the host's push, the same as the standards. */
+function schedOf(app){
+  try{ if(app.pickers) return app.pickers.settings().sched; }catch(e){}
+  return schedule.parseSchedule(schedule.DEFAULT_SCHEDULE);
+}
+
 function build(app){
   const settings = app.settings.get() || {};
   const v2 = settings.v2 || {};
   const now = refNow(settings);
+  /* ages, dwell and rates count only the hours the building is open (see
+     schedule.clock): nothing sitting overnight reads as work not done */
+  const clk = schedule.clock(schedOf(app));
+  const workMin = from => Math.max(0, Math.round(clk.workMs(from, now) / 60000));
   const today0 = startOfDay(now), todayKey = model.dayKey(new Date(now)), yestKey = model.dayKey(new Date(now - 86400000));
   const yellowMin = Math.max(1, (settings.yellowHr || 1) * 60), redMin = Math.max(yellowMin + 1, (settings.redHr || 2) * 60);
   const lateMin = Math.max(redMin, (v2.lateHr || 3) * 60);
@@ -105,8 +117,11 @@ function build(app){
     if(!lane) return rec;
     rec.totes = lane.hus;
     rec.toteIds = (lane.totes || []).slice(0, 12);
-    rec.ageMin = Math.max(0, Math.round((now - lane.oldest) / 60000));
+    rec.ageMin = workMin(lane.oldest);
     rec.age = fmtAge(rec.ageMin);
+    /* the real clock, for the hover: "staged 11:02 PM", and how long ago */
+    rec.staged = lane.oldest || null;
+    rec.wallMin = lane.oldest ? Math.max(0, Math.round((now - lane.oldest) / 60000)) : null;
     rec.band = bandOf(rec.ageMin);
     rec.orders = (lane.orders || []).map(cg => {
       const doc = docOf(cg), st = O.docStatus[doc];
@@ -135,7 +150,7 @@ function build(app){
     totes: used.reduce((n, l) => n + l.totes, 0),
     orders: docList.length, ready: docList.filter(x => x.complete).length, waiting: docList.filter(x => !x.complete).length,
     unknown: docList.filter(x => !x.known).length, haveOrders,
-    late: docList.filter(x => x.oldestMin >= lateMin).length, carried: used.filter(l => (now - l.ageMin * 60000) < today0).reduce((n, l) => n + l.orders.length, 0),
+    late: docList.filter(x => x.oldestMin >= lateMin).length, carried: used.filter(l => l.staged && l.staged < today0).reduce((n, l) => n + l.orders.length, 0),
     oldest: oldestLane ? { lane: oldestLane.bin, ageMin: oldestLane.ageMin, age: oldestLane.age, doc: oldestLane.orders[0] ? oldestLane.orders[0].doc : '', ready: oldestLane.ready } : null,
     hospitalTotes: hospital.reduce((n, l) => n + l.totes, 0),
     international: L.intl, looseTotes: Object.keys(L.cgWhere || {}).length
@@ -167,16 +182,28 @@ function build(app){
   summary.openLanes = lanes.length - used.length;
 
   /* pace: departures from the dwell log, today by hour, yesterday as context */
-  const comp = (app.dwell && app.dwell.completed) || [];
+  const compAll = (app.dwell && app.dwell.completed) || [];
+  /* dwell in open hours; the weekend no longer pushes a real tote past the
+     cap. The cap still drops the ones the log got wrong. */
+  const capMs = Math.max(1, ((app.cfg && app.cfg.get().dwell) || {}).capHours || 50) * 3600000;
+  const recent = now - 3 * 86400000;
+  const comp = compAll.filter(r => r.departed >= recent).map(r => {
+    const w = clk.workMs(r.stagedSince || r.firstSeen || r.departed, r.departed);
+    return Object.assign({}, r, { dwellMs: w, stale: w > capMs ? 1 : 0 });
+  });
   const perHour = (dayStart) => { const h = new Array(24).fill(0), ords = new Array(24).fill(null).map(() => new Set()); comp.forEach(r => { if(r.stale) return; const t = r.departed - dayStart; if(t >= 0 && t < 86400000){ const k = Math.floor(t / 3600000); h[k]++; if(r.order) ords[k].add(r.order); } }); return { totes: h, orders: ords.map(s => s.size) }; };
   const todayH = perHour(today0), yestH = perHour(today0 - 86400000);
   const clearedToday = comp.filter(r => !r.stale && r.departed >= today0 && r.departed < today0 + 86400000);
   const ordersToday = new Set(clearedToday.map(r => r.order).filter(Boolean)).size;
   const ordersYest = new Set(comp.filter(r => !r.stale && r.departed >= today0 - 86400000 && r.departed < today0).map(r => r.order).filter(Boolean)).size;
-  const shift = currentShift(settings, now);
+  /* the shift from the schedule, so 2nd shift and weekends are shifts too;
+     between shifts the rate is over the open hours so far today, not the
+     hours since midnight */
+  const shift = clk.none ? currentShift(settings, now) : clk.shiftNow(now);
   const goal = +v2.goalOrders || 0;
-  const elapsedH = shift ? Math.max(0.25, (now - shift.from) / 3600000) : Math.max(0.25, (now - today0) / 3600000);
+  const elapsedH = Math.max(0.25, (shift ? clk.workMs(shift.from, now) : clk.workMs(today0, now)) / 3600000);
   const shiftH = shift ? (shift.to - shift.from) / 3600000 : 8;
+  const todayRange = clk.hourRange(today0);
   const rate = ordersToday / elapsedH;
   const pace = {
     ordersClearedToday: ordersToday, totesClearedToday: clearedToday.length, ordersClearedYesterday: ordersYest,
@@ -188,10 +215,13 @@ function build(app){
     linesPickedToday: Math.max(O.pickDays[todayKey] || 0, app.lines ? app.lines.count(todayKey) : 0),
     linesPickedYesterday: Math.max(O.pickDays[yestKey] || 0, app.lines ? app.lines.count(yestKey) : 0),
     latestPick: O.latestPick || null, haveLineDates: !!O.haveDate,
-    byHour: { today: todayH.orders, yesterday: yestH.orders, totesToday: todayH.totes }, hourRange: shift ? [Math.floor(new Date(shift.from).getHours()), Math.min(23, Math.ceil(new Date(shift.to).getHours()) + 1)] : [6, 22],
+    byHour: { today: todayH.orders, yesterday: yestH.orders, totesToday: todayH.totes }, hourRange: todayRange || (shift ? [Math.floor(new Date(shift.from).getHours()), Math.min(23, Math.ceil(new Date(shift.to).getHours()) + 1)] : [6, 22]),
+    /* hours of the chart the building is closed: drawn as closed, not as
+       hours where nothing got done */
+    closedHours: (() => { const out = []; for(let h = 0; h < 24; h++){ const a = today0 + h * 3600000; if(!clk.workMs(a, a + 3600000)) out.push(h); } return out; })(),
     pickGoal: Math.max(0, parseInt(settings.goalLines, 10) || 0),
     onPace: goal ? (ordersToday + rate * Math.max(0, shiftH - elapsedH) >= goal) : null,
-    logCoverageDays: comp.length ? Math.round((now - Math.min.apply(null, comp.map(r => r.departed))) / 86400000) : 0
+    logCoverageDays: compAll.length ? Math.round((now - Math.min.apply(null, compAll.map(r => r.departed))) / 86400000) : 0
   };
 
   /* zones */
@@ -235,24 +265,28 @@ function build(app){
   const pu = app.puller.status();
   const newest = app.ingest.newestMtime();
   const staleMs = Math.max(5, settings.staleMin || 30) * 60000;
+  /* "not updating" is for when somebody is here to fix it: while the
+     building is closed the pulls may well be paused, and the phone alert
+     already keeps the same hours */
+  const openNow = clk.isOpen(Date.now());
   const feed = {
-    updated: newest, stale: !newest || (Date.now() - newest) > staleMs,
+    updated: newest, stale: openNow && (!newest || (Date.now() - newest) > staleMs), closed: !openNow,
     stage: files.stage.status, orders: files.orders.status, wh: files.wh.status,
     pull: !pu.enabled ? 'folder' : pu.stopped ? 'stopped' : pu.idle ? 'paused' : (pu.sap && pu.sap.ok === false) ? 'sap-down' : pu.running ? 'pulling' : (pu.lastOk === false ? 'failing' : 'ok'),
     testMode: settings.asOfDate || '',
     via: app.cloudMode ? 'cloud' : 'host',
     cloudHost: app.cloudMode ? (app.store.data.host || '') : '',
     receivedAt: app.cloudMode ? app.store.received : null,
-    pushStale: app.cloudMode ? (!app.store.received || (Date.now() - app.store.received) > 10 * 60000) : false
+    pushStale: app.cloudMode ? (openNow && (!app.store.received || (Date.now() - app.store.received) > 10 * 60000)) : false
   };
 
   return {
     v: app.ingest.version + '.' + (app.dwell ? app.dwell.version : 0), now, todayKey,
     title: (v2.title || settings.title || 'Arden DC Dashboard'),
-    thresholds: { yellowMin, redMin, lateMin },
+    thresholds: { yellowMin, redMin, lateMin }, ageBasis: clk.none ? 'clock' : 'open hours',
     summary, lanes, hospital, zones: zoneOut, clearNext, stuck, pace, pickSide, replen, feed,
     laneRows: [lc.row1.map(b => b.toUpperCase()), lc.row2.map(b => b.toUpperCase()), lc.bottom.map(b => b.toUpperCase())]
   };
 }
 
-module.exports = { build, refNow, DEFAULT_LANES, DEFAULT_SHIFTS, DEFAULT_WT_AREAS, currentShift, fmtAge };
+module.exports = { build, schedOf, refNow, DEFAULT_LANES, DEFAULT_SHIFTS, DEFAULT_WT_AREAS, currentShift, fmtAge };

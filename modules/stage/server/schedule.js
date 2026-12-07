@@ -171,4 +171,72 @@ function shiftHours(sched, dayKey){
   return out;
 }
 
-module.exports = { shiftHours, DEFAULT_SCHEDULE, effectiveText, parseSchedule, dayShape, shiftAt, liveShift, shiftsOn, names, weekday, prevKey };
+/* Working time between two moments (7 Dec 2026).
+
+   The floor's complaint: a tote staged at 11pm and shipped at 8am read as
+   nine hours in the lane, and every lane on the board was red at 7am, when
+   nobody had been in the building for six of those hours. Ages, dwell and
+   rates are now counted in the hours the building is open by the schedule;
+   the clock stops at the end of the last shift and starts again with the
+   first. Breaks still count - a lane really does sit through a break, and
+   they are short.
+
+   clock(sched) keeps the day shapes it has worked out, so a board build that
+   asks for a hundred lane ages works out each day once. Absolute times in,
+   milliseconds out. With no schedule ('none') every hour is open and this is
+   plain wall-clock time. */
+function localDay0(ms){ const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function keyOf(ms){ const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+function nextDay0(day0){ const d = new Date(day0); d.setDate(d.getDate() + 1); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function clock(sched){
+  const none = !sched || !sched.length;
+  const cache = {};
+  /* one calendar day's open windows as absolute [from, to) */
+  const open = day0 => {
+    if(cache[day0]) return cache[day0];
+    const sh = dayShape(sched, keyOf(day0));
+    return (cache[day0] = sh.working.map(([a, b]) => [day0 + a * 3600000, day0 + b * 3600000]));
+  };
+  function workMs(from, to){
+    if(!(from < to)) return 0;
+    if(none) return to - from;
+    let t = 0;
+    /* at most ~400 days of walking; anything older is not a real age */
+    for(let d0 = localDay0(from), n = 0; d0 < to && n < 400; d0 = nextDay0(d0), n++){
+      open(d0).forEach(([a, b]) => { const x = Math.max(a, from), y = Math.min(b, to); if(y > x) t += y - x; });
+    }
+    return t;
+  }
+  function isOpen(ms){ return none || open(localDay0(ms)).some(([a, b]) => ms >= a && ms < b); }
+  /* the shift on at this moment, or null: { name, from, to } in absolute ms */
+  function shiftNow(ms){
+    if(none) return null;
+    let best = null;
+    const d0 = localDay0(ms), y0 = localDay0(d0 - 1);
+    [[y0, keyOf(y0)], [d0, keyOf(d0)]].forEach(([base, key]) => shiftsOn(sched, key).forEach(s => {
+      const from = base + s.start * 3600000, to = base + s.end * 3600000;
+      if(ms >= from && ms < to && (!best || from > best.from)) best = { name: s.name, from, to };
+    }));
+    return best;
+  }
+  /* the hours of a calendar day the building is open, for drawing an hourly
+     chart: first shift start to last shift end of the shifts that begin that
+     day, in whole hours; null on a day with no shift of its own */
+  function hourRange(day0){
+    if(none) return null;
+    const own = shiftsOn(sched, keyOf(day0));
+    if(!own.length) return null;
+    const a = Math.min(...own.map(s => s.start)), b = Math.max(...own.map(s => s.end));
+    return [Math.floor(a), Math.min(23, Math.ceil(b) - 1)];
+  }
+  /* each day's open windows from `fromDay0` for `days` days, in hours 0-24,
+     keyed by date: what a browser needs to do the same sums itself */
+  function days(fromDay0, n){
+    const out = {};
+    for(let d0 = fromDay0, i = 0; i < n; d0 = nextDay0(d0), i++) out[keyOf(d0)] = none ? [[0, 24]] : dayShape(sched, keyOf(d0)).working;
+    return out;
+  }
+  return { workMs, isOpen, shiftNow, hourRange, days, none };
+}
+
+module.exports = { clock, shiftHours, DEFAULT_SCHEDULE, effectiveText, parseSchedule, dayShape, shiftAt, liveShift, shiftsOn, names, weekday, prevKey };
