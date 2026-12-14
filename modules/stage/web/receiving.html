@@ -235,7 +235,9 @@
   .door .tk{ box-shadow:0 2px 0 rgba(0,0,0,.18); }
 
   /* the crew board: the list on the left, an area a column */
-  .crew{ display:grid; grid-template-columns:250px minmax(0,1fr); gap:12px; align-items:start; }
+  .crew{ display:grid; grid-template-columns:420px minmax(0,1fr); gap:12px; align-items:start; }
+  .area.pool .ab{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); align-content:start; }
+  .area.pool .ab .adrop{ grid-column:1 / -1; }
   .areas{ display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:10px; }
   .area{ background:var(--plane); border-radius:8px; border-top:5px solid var(--ac, var(--axis)); min-height:150px; display:flex; flex-direction:column; }
   .area.pool{ border-top-color:var(--ink); background:var(--plane); }
@@ -256,7 +258,18 @@
   .pp.ghost{ position:fixed; z-index:80; pointer-events:none; width:210px; box-shadow:0 8px 24px rgba(0,0,0,.3); }
   .pp.lift{ opacity:.35; }
   .rm{ margin-left:auto; border:0; background:var(--crit); color:#fff; width:24px; height:24px; border-radius:50%; font-size:16px; line-height:1; cursor:pointer; flex:none; }
+  /* just added: an amber glow that breathes, and a NEW tag */
+  @keyframes freshGlow{ 0%, 100%{ box-shadow:0 0 0 2px #FFC000, 0 0 6px 1px rgba(255,192,0,.45); } 50%{ box-shadow:0 0 0 3px #FFC000, 0 0 20px 6px rgba(255,192,0,.8); } }
+  .tk.fresh{ animation:freshGlow 1.8s ease-in-out infinite; }
+  .ycol .tk.fresh{ box-shadow:0 0 0 3px #FFC000; }
+  .newtag{ display:inline-block; vertical-align:2px; margin-left:6px; background:#FFC000; color:#000; font-size:10px; font-weight:900; letter-spacing:.06em; padding:1px 6px; border-radius:8px; }
+  table.r tr.fresh td{ background:rgba(255,192,0,.16); }
+  @media (prefers-reduced-motion: reduce){ .tk.fresh{ animation:none; box-shadow:0 0 0 3px #FFC000, 0 0 14px 4px rgba(255,192,0,.7); } }
+  .shseg{ margin:2px 8px 4px; display:flex; } .shseg button{ flex:1; min-height:30px; padding:4px 6px; font-size:12px; }
+  .area.pool .ab{ max-height:430px; overflow-y:auto; }
+  body.tv .area.pool .ab{ max-height:250px; overflow:hidden; }
   .seen{ font-size:12px; color:var(--ink-2); margin:0 8px 8px; } .seen button{ margin:3px 3px 0 0; }
+  @media (max-width:1100px){ .crew{ grid-template-columns:300px minmax(0,1fr); } .area.pool .ab{ grid-template-columns:minmax(0,1fr); } }
   @media (max-width:800px){ .crew{ grid-template-columns:minmax(0,1fr); } .areas{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
 
   /* the put-away staging area, drawn: a taped zone a bin, a square a product */
@@ -471,7 +484,7 @@ function list(){
   if(!ts.length){ $('list').innerHTML = '<div class="empty">No trucks booked for this day. Tap an hour above, or + Book a truck, to add one.</div>'; return; }
   $('list').innerHTML = '<table class="r"><thead><tr><th>Appt</th><th>Carrier</th><th class="hide-sm">From</th><th class="hide-sm">Trailer / ref</th><th class="hide-sm">Type</th><th>Where it is</th><th></th></tr></thead><tbody>' +
     ts.map(t => { const nx = NEXT[stageKey(t)];
-      return '<tr class="pick" data-id="' + t.id + '"><td><b>' + (t.apptTime ? clock(t.apptAt) : '&ndash;') + '</b></td><td><b>' + esc(t.carrier) + '</b></td><td class="hide-sm">' + esc(t.from) + '</td><td class="hide-sm ref">' + esc(t.ref) + '</td><td class="hide-sm">' + modeTxt(t.mode) + '</td><td>' + chip(t) + '</td>' +
+      return '<tr class="pick' + (isFresh(t, 'due') ? ' fresh' : '') + '" data-id="' + t.id + '"><td><b>' + (t.apptTime ? clock(t.apptAt) : '&ndash;') + '</b></td><td><b>' + esc(t.carrier) + '</b>' + (isFresh(t, 'due') ? '<span class="newtag">NEW</span>' : '') + '</td><td class="hide-sm">' + esc(t.from) + '</td><td class="hide-sm ref">' + esc(t.ref) + '</td><td class="hide-sm">' + modeTxt(t.mode) + '</td><td>' + chip(t) + '</td>' +
         '<td class="n">' + (nx && t.stage !== 'moved' ? '<button class="btn sm" data-next="' + nx + '">' + NEXT_LAB[nx] + '</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table>';
   bindRows($('list'));
 }
@@ -561,6 +574,18 @@ function putSap(){
   $('putSap').querySelectorAll('tr[data-doc]').forEach(tr => tr.onclick = () => openDelivery(tr.dataset.doc));
 }
 
+/* Just happened: a truck that arrived, went to a door or was booked in the
+   last ten minutes glows, so a screen that was looked away from shows what
+   changed. The page reloads every minute, so the glow goes by itself. */
+const FRESH_MS = 10 * 60000;
+function freshAt(t, kind){
+  const e = t.ev || {};
+  if(kind === 'door') return e.door ? e.door.at : 0;
+  if(kind === 'yard') return e.arrived && !e.arrived.dayOnly ? e.arrived.at : 0;
+  return t.log && t.log.length ? t.log[0].at : 0;
+}
+const isFresh = (t, kind) => { const a = freshAt(t, kind); return !!a && Date.now() - a < FRESH_MS; };
+
 /* ---- the dock board: the yard, the doors, drag one onto the other ---- */
 const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h ' + (m % 60 ? m % 60 + 'm' : '') : Math.floor(m / 1440) + ' d'; };
 let SEL = null;
@@ -581,9 +606,9 @@ function board(){
     ['put', 'To put away', D.putaway.length, slow ? slow + ' waiting over a day' : 'Received and waiting', slow > 0, 'put']];
   $('flow').innerHTML = st.map(x => '<button class="fs' + (x[4] ? ' hot' : '') + (STAGEP === x[0] && x[1] !== 'At the doors' ? ' on' : '') + '" data-c="' + x[5] + '" data-go="' + x[0] + '"><span>' + x[1] + '</span><b>' + x[2] + '</b><small>' + x[3] + '</small></button>').join('');
   $('flow').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { STAGEP = b.dataset.go; board(); stagePanels(); const el = document.querySelector('.stagep[data-p="' + STAGEP + '"]'); if(el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  const card = (t, kind) => '<div class="tk ' + (kind === 'door' ? 'atd' : kind) + (t.late ? ' late' : '') + (SEL === t.id ? ' sel' : '') + '" data-id="' + t.id + '" data-kind="' + kind + '">' +
+  const card = (t, kind) => '<div class="tk ' + (kind === 'door' ? 'atd' : kind) + (t.late ? ' late' : '') + (SEL === t.id ? ' sel' : '') + (isFresh(t, kind) ? ' fresh' : '') + '" data-id="' + t.id + '" data-kind="' + kind + '">' +
     (kind === 'door' ? '' : '<span class="ag">' + (kind === 'due' ? (t.apptTime ? clock(t.apptAt) : '') : ageTxt(t.waitDays) || (t.ev.arrived ? ago(t.ev.arrived.at) : '')) + '</span>') +
-    '<b>' + esc(t.carrier || 'Truck') + '</b><span class="rf">' + (esc(t.ref) || '&ndash;') + '</span>' +
+    '<b>' + esc(t.carrier || 'Truck') + '</b>' + (isFresh(t, kind) ? '<span class="newtag">NEW</span>' : '') + '<span class="rf">' + (esc(t.ref) || '&ndash;') + '</span>' +
     (kind === 'door' ? '<span class="ag">' + STAGE[t.stage] + ' &middot; ' + (t.ev.door ? ago(t.ev.door.at) : '') + '</span>' : '<small class="note">' + esc(t.from) + (t.mode ? ' &middot; ' + modeTxt(t.mode) : '') + '</small>') + '</div>';
   $('yN').textContent = yardT.length + noDoor.length; $('dN').textContent = due.length;
   $('byard').innerHTML = yardT.concat(noDoor).map(t => card(t, 'yard')).join('') || '<div class="note" style="margin:0 2px 8px">Nothing in the yard.</div>';
@@ -660,6 +685,8 @@ function dragify(el){
 
 /* ---- who's on what: the crew list on the left, an area a column ---- */
 let CSEL = null, CEDIT = false;
+let CSHIFT = null;   /* which shift's people show in Available; remembered per screen */
+try{ CSHIFT = localStorage.getItem('crew-shift'); }catch(e){}
 const AREA_C = ['var(--st-door)', 'var(--st-recv)', 'var(--st-yard)', '#8a5cd6', '#1a9aa0', 'var(--st-dock)', '#c0417a', '#6b7a8a'];
 const initials = n => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 function crew(){
@@ -668,14 +695,19 @@ function crew(){
   const sapN = {};
   ((D.putawaySap && D.putawaySap.people) || []).forEach(p => { sapN[String(p.name).toUpperCase()] = p.n; });
   const chipP = p => '<div class="pp' + (CSEL === p.id ? ' sel' : '') + '" data-pid="' + p.id + '"><span class="av">' + esc(initials(p.name)) + '</span><span class="pn"><b>' + esc(p.name) + '</b>' +
-    (p.since ? '<small>Since ' + clock(p.since) + '</small>' : '') + (p.sap && sapN[p.sap] != null ? '<small>' + sapN[p.sap] + ' put away in SAP today</small>' : '') + '</span>' +
+    (p.since ? '<small>Since ' + clock(p.since) + '</small>' : '<small>' + esc([p.role, CSHIFT === 'all' || !CSHIFT ? p.shift : ''].filter(Boolean).join(' \u00b7 ')) + '</small>') + (p.sap && sapN[p.sap] != null ? '<small>' + sapN[p.sap] + ' put away in SAP today</small>' : '') + '</span>' +
     (CEDIT ? '<button class="rm" data-rm="' + p.id + '" title="Take ' + esc(p.name) + ' off the list" aria-label="Take ' + esc(p.name) + ' off the list">&times;</button>' : '') + '</div>';
-  const free = L.people.filter(p => !p.area);
-  const working = L.people.length - free.length;
+  const shifts = Array.from(new Set(L.people.map(p => p.shift).filter(Boolean))).sort((a, b) => (parseInt(a, 10) || 99) - (parseInt(b, 10) || 99) || a.localeCompare(b));
+  if(!CSHIFT || (CSHIFT !== 'all' && shifts.indexOf(CSHIFT) < 0)) CSHIFT = shifts.indexOf(D.liveShift) >= 0 ? D.liveShift : 'all';
+  const allFree = L.people.filter(p => !p.area);
+  const free = allFree.filter(p => CSHIFT === 'all' || p.shift === CSHIFT);
+  const working = L.people.length - allFree.length;
   const known = new Set(L.people.map(p => p.sap).filter(Boolean));
   const seen = ((D.putawaySap && D.putawaySap.people) || []).map(p => String(p.name).toUpperCase()).filter(n => n && !known.has(n)).slice(0, 10);
-  $('crew').innerHTML = '<div class="area pool" data-area=""><div class="ah"><b>Available</b><span class="ac">' + free.length + '</span></div><div class="ab">' +
-      (free.map(chipP).join('') || '<div class="adrop">' + (L.people.length ? 'Everybody has a job.' : 'Nobody on the list yet. Add your crew below.') + '</div>') + '</div>' +
+  $('crew').innerHTML = '<div class="area pool" data-area=""><div class="ah"><b>Available</b><span class="ac">' + free.length + '</span></div>' +
+      (shifts.length > 1 ? '<div class="seg shseg">' + ['all'].concat(shifts).map(s => '<button data-sh="' + esc(s) + '" class="' + (s === CSHIFT ? 'on' : '') + '">' + (s === 'all' ? 'All' : esc(s)) + '</button>').join('') + '</div>' : '') +
+      '<div class="ab">' +
+      (free.map(chipP).join('') || '<div class="adrop">' + (L.people.length ? (CSHIFT === 'all' ? 'Everybody has a job.' : 'Everybody on ' + esc(CSHIFT) + ' shift has a job.') : 'Nobody on the list yet. Add your crew below.') + '</div>') + '</div>' +
       '<button class="btn sm add" id="addPerson">+ Add a person</button>' +
       (CEDIT && seen.length ? '<div class="seen">Put away in SAP today but not on the list:<br>' + seen.map(n => '<button class="btn sm" data-seen="' + esc(n) + '">+ ' + esc(n) + '</button>').join('') + '</div>' : '') + '</div>' +
     '<div class="areas">' + L.areas.map((a, i) => { const ps = L.people.filter(p => p.area === a.id);
@@ -684,7 +716,8 @@ function crew(){
         '<div class="ab">' + (ps.map(chipP).join('') || '<div class="adrop">Drag someone here</div>') + '</div></div>'; }).join('') +
       '<button class="area addA" id="addArea"><b>+</b>Add an area</button></div>';
   $('crewSub').textContent = !L.people.length ? 'Add the people on shift, then drag each one to the job they are doing.'
-    : working + ' working, ' + free.length + ' available. Drag a name onto a job, or tap the name and then the job.';
+    : working + ' working, ' + free.length + ' available' + (CSHIFT && CSHIFT !== 'all' ? ' on ' + CSHIFT + ' shift' : '') + '. Drag a name onto a job, or tap the name and then the job.';
+  $('crew').querySelectorAll('[data-sh]').forEach(b => b.onclick = e => { e.stopPropagation(); CSHIFT = b.dataset.sh; try{ localStorage.setItem('crew-shift', CSHIFT); }catch(err){} crew(); });
   $('crewEdit').textContent = CEDIT ? 'Done' : 'Edit the list';
   $('crew').querySelectorAll('.pp').forEach(crewDrag);
   $('crew').querySelectorAll('.area[data-area]').forEach(el => el.onclick = e => {
@@ -701,8 +734,10 @@ function crew(){
   });
   $('addPerson').onclick = () => {
     const n = (prompt("The person's name:", '') || '').trim(); if(!n) return;
-    const sapId = (prompt('Their SAP user ID, if you want their put-away count to show. You can leave this blank.', '') || '').trim();
-    crewOp({ op: 'addPerson', name: n, sap: sapId }, n + ' added');
+    const sh = prompt('Their shift (for example 1st or 2nd):', CSHIFT && CSHIFT !== 'all' ? CSHIFT : (D.liveShift || ''));
+    if(sh == null) return;
+    const role = (prompt('Their department (for example Putaway, Unloader or Inbound). You can leave this blank.', '') || '').trim();
+    crewOp({ op: 'addPerson', name: n, shift: sh.trim(), role }, n + ' added');
   };
   $('addArea').onclick = () => { const n = (prompt('Name of the new area (for example Returns, or Cycle count):', '') || '').trim(); if(n) crewOp({ op: 'addArea', name: n }, n + ' added'); };
 }

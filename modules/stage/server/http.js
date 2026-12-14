@@ -494,6 +494,7 @@ class Api {
         const out = R.build({ day: u.query.day, kpiDays: u.query.kpiDays });
         /* the gate screen polls often and needs only the day, the yard and the calls */
         if(u.query.lite) return this.json(res, { now: out.now, today: out.today, day: out.day, doors: out.doors, trucks: out.trucks, yard: out.yard, calls: out.calls, carriers: out.carriers });
+        try{ out.liveShift = require('./schedule').liveShift(board.schedOf(this.app), new Date()).key; }catch(e){ out.liveShift = ''; }
         try{ out.putawaySap = require('./receiving').putawayToday(this.app.ingest.fullRows('wh'), model.dayKey(new Date(board.refNow(st)))); }catch(e){ out.putawaySap = null; }
         return this.json(res, out);
       }

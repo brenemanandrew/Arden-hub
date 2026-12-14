@@ -356,7 +356,7 @@ class Receiving {
     const people = (L.people || []).map(p => {
       const a = (L.assign || {})[p.id];
       const on = !!(a && a.day === today && areas.some(x => x.id === a.area));
-      return { id: p.id, name: p.name, sap: p.sap || '', area: on ? a.area : '', since: on ? a.at : null, by: on ? a.by || '' : '' };
+      return { id: p.id, name: p.name, sap: p.sap || '', shift: p.shift || '', role: p.role || '', area: on ? a.area : '', since: on ? a.at : null, by: on ? a.by || '' : '' };
     }).sort((x, y) => x.name.localeCompare(y.name));
     return { areas, people };
   }
@@ -368,9 +368,9 @@ class Receiving {
     const name = s(v.name).replace(/\s+/g, ' ').slice(0, 40);
     if(op === 'addPerson'){
       if(!name) throw new Error('type a name');
-      if(L.people.length >= 80) throw new Error('the list is full (80 people)');
+      if(L.people.length >= 200) throw new Error('the list is full (200 people)');
       if(L.people.some(p => p.name.toLowerCase() === name.toLowerCase())) throw new Error(name + ' is already on the list');
-      L.people.push({ id: newId(), name, sap: s(v.sap).toUpperCase().slice(0, 20) });
+      L.people.push({ id: newId(), name, sap: s(v.sap).toUpperCase().slice(0, 20), shift: s(v.shift).slice(0, 20), role: s(v.role).slice(0, 30) });
     }else if(op === 'removePerson'){
       const id = s(v.id);
       if(!L.people.some(p => p.id === id)) throw new Error('that person is not on the list');
