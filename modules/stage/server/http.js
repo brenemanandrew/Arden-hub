@@ -478,6 +478,7 @@ class Api {
         if(p === '/api/receiving/truck') r = R.upsert(v, by);
         else if(p === '/api/receiving/step') r = R.step(String(v.id || ''), String(v.step || ''), { undo: !!v.undo, door: v.door, at: v.at, by });
         else if(p === '/api/receiving/doors') r = R.setDoors(v.doors);
+        else if(p === '/api/receiving/dock') r = R.setDockNote(v.key, v.reason, v.note, by);
         else return this.json(res, { error: 'no such route' }, 404);
         this.broadcast('receiving', { v: R.version });
         return this.json(res, Object.assign({ ok: true }, r));

@@ -145,6 +145,7 @@
       { sel: '#listCard', title: "The day's trucks", text: 'Every truck booked for the day, with the next step on a button: check in, send to a door, start unloading, received, put away. Each tap saves the time and your name.' },
       { sel: '#yardCard', title: 'In the yard', text: 'Trailers checked in and not received yet, the longest wait first. More than 2 days turns red.' },
       { sel: '#putCard', title: 'Waiting for put away', text: 'Loads received and not put away yet.' },
+      { sel: '#dockCard', title: 'On the dock', text: 'Stock sitting in the receiving area (GR staging, DOR1, the cubiscan, TOGO, overflow) from the SAP physical stock export, oldest first. Pick why it is there; the reason stays with it until it moves. This replaces the dock report spreadsheet.' },
       { sel: '#inCard', title: 'Open in SAP', text: 'Inbound deliveries from the latest PRDI export: in transit, in the yard, and received but not put away. Tap one to see its lines. Bring a fresh export in at the bottom of the page.' },
       { sel: '#addBtn', title: 'Add a truck', text: 'Book a new appointment: day, time, carrier, where it ships from, the trailer or container number.' }
     ],

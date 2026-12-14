@@ -182,12 +182,30 @@ class Receiving {
   importSap(sheets, name, by){
     const rec = this.sap.importSheets(sheets, name, by);
     if(!rec) return null;
+    /* reasons for stock that has left the dock go after two weeks */
+    if(rec.dock != null && this.data.dockNotes){
+      const keep = this.sap.dockKeys(), old = Date.now() - 14 * DAY;
+      for(const k of Object.keys(this.data.dockNotes)) if(!keep.has(k) && this.data.dockNotes[k].at < old) delete this.data.dockNotes[k];
+      this.save();
+    }
     const tmp = this.sapFile + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(this.sap.d));
     fs.renameSync(tmp, this.sapFile);
     this.version++;
     this.log('[receiving] SAP ' + rec.kind.join(' + ') + ' from ' + rec.name);
     return rec;
+  }
+  /* a reason (and note) on a row of stock sitting on the dock; empty clears it */
+  setDockNote(key, reason, note, by){
+    key = s(key);
+    if(!this.sap.dockKeys().has(key)) throw new Error('that stock is no longer on the dock');
+    this.data.dockNotes = this.data.dockNotes || {};
+    reason = s(reason); note = s(note).slice(0, 300);
+    if(reason && this.sap.dockView(Date.now()).reasons.indexOf(reason) < 0) throw new Error('no such reason');
+    if(!reason && !note) delete this.data.dockNotes[key];
+    else this.data.dockNotes[key] = { reason, note, by: s(by), at: Date.now() };
+    this.save();
+    return { ok: true };
   }
   /* the SAP deliveries a truck links to, by its trailer/reference */
   sapFor(t, now){
@@ -412,7 +430,8 @@ class Receiving {
       unclosed: all.filter(t => stageOf(t, now) === 'unclosed').length,
       carriers: Array.from(new Set(all.map(t => t.carrier).filter(Boolean))).sort(),
       places: Array.from(new Set(all.map(t => t.from).filter(Boolean))).sort(),
-      sap: this.sapSummary(now)
+      sap: this.sapSummary(now),
+      dock: (this.sap.d.dock || []).length || this.sap.d.asOf.stock ? this.sap.dockView(now, this.data.dockNotes) : null
     };
   }
   sapSummary(now){

@@ -89,6 +89,42 @@ function parseItems(rows){
   return out;
 }
 
+/* The physical stock export (/SCWM/MON Stock and Bin > Physical Stock) is
+   the whole warehouse, about 28,000 rows. Only the stock sitting in the
+   receiving area is kept: anything still "in putaway" in SAP (stock type
+   F1: the GR staging area, door DOR1, the cubiscan) plus the TOGO and
+   OVERFLOW bins the dock report also lists. This is what the dock report
+   was built by hand from. */
+const DOCK_TYPES = ['9010', '9020', '9030', 'NEW'];
+const DOCK_BINS = ['TOGO', 'OVERFLOW', 'CUBISCAN', 'DOR1', 'DOR2'];
+function parseStock(rows){
+  const h = headerAt(rows || [], ['storage type', 'storage bin', 'product', 'quantity', 'stock type']);
+  if(!h) return null;
+  const c = n => h.col(n);
+  const C = { type: c('storage type'), bin: c('storage bin'), product: c('product'), desc: c('product short description'), qty: c('quantity'),
+    uom: c('base unit of measure'), st: c('stock type'), stDesc: c('description of stock type'), grDate: c('gr date'), grTime: c('gr time'),
+    doc: c('document'), cat: c('document category') };
+  const g = (r, k) => C[k] >= 0 ? s(r[C[k]]) : '';
+  const out = [];
+  let all = 0;
+  for(let i = h.i + 1; i < rows.length; i++){
+    const r = rows[i] || [];
+    if(!g(r, 'product')) continue;
+    all++;
+    const type = g(r, 'type').toUpperCase(), bin = g(r, 'bin').toUpperCase();
+    const dock = g(r, 'st').toUpperCase() === 'F1' || DOCK_TYPES.indexOf(type) >= 0 || DOCK_BINS.indexOf(bin) >= 0;
+    if(!dock) continue;
+    out.push({ type, bin, product: g(r, 'product'), desc: g(r, 'desc'), qty: parseFloat(g(r, 'qty')) || 0, uom: g(r, 'uom'),
+      stock: g(r, 'stDesc') || g(r, 'st'), gr: serialAt(C.grDate >= 0 ? r[C.grDate] : '', C.grTime >= 0 ? r[C.grTime] : ''),
+      doc: g(r, 'cat').toUpperCase() === 'PDI' ? g(r, 'doc') : '' });
+  }
+  return { rows: out, all };
+}
+/* one dock row's lasting key, so a reason stays with it across exports */
+const dockKey = r => [r.bin, r.product, r.doc || '-', r.gr ? new Date(r.gr).toDateString() : ''].join('|');
+const REASONS = ['No approval for put away', 'Vendor shorted / waiting on vendor', 'Allocated to an order', 'Damaged / quality hold',
+  'Put away, SAP not updated', 'Other'];
+
 /* where a delivery stands, in words people on the dock use */
 function stateOf(d){
   const done = x => /^completed$/i.test(x);
@@ -114,7 +150,7 @@ function asnKeys(asn){
 
 class SapInbound {
   constructor(data){
-    this.d = Object.assign({ deliveries: [], lines: {}, asOf: {}, imports: [] }, data || {});
+    this.d = Object.assign({ deliveries: [], lines: {}, asOf: {}, imports: [], dock: [], dockAll: 0 }, data || {});
     this.reindex();
   }
   reindex(){
@@ -129,12 +165,13 @@ class SapInbound {
      Returns null when it holds neither. */
   importSheets(sheets, name, by, now){
     now = now || Date.now();
-    let dels = null, items = null;
+    let dels = null, items = null, stock = null;
     for(const sh of sheets){
       if(!dels){ const x = parseDeliveries(sh.rows); if(x) dels = x; }
       if(!items){ const x = parseItems(sh.rows); if(x) items = x; }
+      if(!stock && !dels && !items){ const x = parseStock(sh.rows); if(x) stock = x; }
     }
-    if(!dels && !items) return null;
+    if(!dels && !items && !stock) return null;
     const cut = now - KEEP_DAYS * DAY;
     const rec = { at: now, name: s(name), by: s(by), kind: [] };
     if(dels){
@@ -156,6 +193,14 @@ class SapInbound {
       rec.kind.push('item lines');
       rec.lines = items.length;
     }
+    if(stock){
+      this.d.dock = stock.rows;
+      this.d.dockAll = stock.all;
+      this.d.asOf.stock = now;
+      rec.kind.push('stock on the dock');
+      rec.dock = stock.rows.length;
+      rec.stockRows = stock.all;
+    }
     /* drop lines for deliveries no longer kept */
     if(this.d.deliveries.length){
       const keep = new Set(this.d.deliveries.map(d => d.doc));
@@ -165,6 +210,23 @@ class SapInbound {
     this.reindex();
     return rec;
   }
+  /* the receiving area right now, by bin, oldest first, each row with
+     its key (for a reason) and the delivery it came in on */
+  dockView(now, notes){
+    const byDoc = new Map(this.d.deliveries.map(d => [d.doc, d]));
+    const rows = (this.d.dock || []).map(r => {
+      const key = dockKey(r);
+      const d = r.doc ? byDoc.get(r.doc) : null;
+      return { key, bin: r.bin, type: r.type, product: r.product, desc: r.desc, qty: r.qty, uom: r.uom, stock: r.stock, gr: r.gr,
+        days: r.gr ? Math.max(0, Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(r.gr).setHours(0, 0, 0, 0)) / DAY)) : null,
+        doc: r.doc, asn: d ? d.asn : '', note: (notes || {})[key] || null };
+    }).sort((a, b) => (b.days || 0) - (a.days || 0) || (a.bin < b.bin ? -1 : a.bin > b.bin ? 1 : 0));
+    const bins = {};
+    for(const r of rows){ const b = bins[r.bin] = bins[r.bin] || { bin: r.bin, rows: 0, oldest: 0, stuck: 0 }; b.rows++; b.oldest = Math.max(b.oldest, r.days || 0); if(r.days > 1) b.stuck++; }
+    return { asOf: this.d.asOf.stock || null, rows, bins: Object.values(bins).sort((a, b) => b.rows - a.rows), reasons: REASONS,
+      stuck: rows.filter(r => r.days > 1).length, unexplained: rows.filter(r => r.days > 1 && !r.note).length };
+  }
+  dockKeys(){ return new Set((this.d.dock || []).map(dockKey)); }
   /* the deliveries a truck's reference points to */
   forRef(ref){
     const k = norm(ref);
@@ -188,7 +250,7 @@ class SapInbound {
   /* the page's SAP card: counts by state for vendor freight, the oldest
      still open, and production receipts on their own */
   summary(now, linked){
-    if(!this.d.deliveries.length) return null;
+    if(!this.d.deliveries.length && !(this.d.dock || []).length) return null;
     const vend = this.d.deliveries.filter(d => d.kind === 'vendor');
     const open = vend.filter(d => stateOf(d) !== 'done');
     const count = st => open.filter(d => stateOf(d) === st).length;
@@ -216,4 +278,4 @@ class SapInbound {
   }
 }
 
-module.exports = { SapInbound, parseDeliveries, parseItems, stateOf, asnKeys, STATE_LABEL };
+module.exports = { SapInbound, parseDeliveries, parseItems, parseStock, dockKey, stateOf, asnKeys, STATE_LABEL, REASONS };

@@ -112,6 +112,21 @@
   .intiles .tile.in.on{ outline:2px solid var(--blue); outline-offset:-2px; }
   @media (max-width:700px){ .ktiles.intiles{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
   .tw{ overflow-x:auto; }
+  .binseg{ flex-wrap:wrap; }
+  .dockt select{ font:inherit; font-size:13px; padding:4px 6px; border:1px solid var(--ring); border-radius:6px; background:var(--surface); color:inherit; max-width:210px; }
+  .dockt .dnote{ display:block; margin-top:3px; max-width:260px; }
+  .dockt td{ vertical-align:top; }
+  /* on a phone each row is a small card: bin, product, qty and age, then the reason underneath */
+  @media (max-width:700px){
+    .dockt thead{ display:none; }
+    .dockt tr{ display:grid; grid-template-columns:auto minmax(0,1fr) auto; column-gap:10px; padding:8px 0; border-bottom:1px solid var(--hair); }
+    .dockt td{ border:0 !important; padding:2px 0 !important; }
+    .dockt td:nth-child(3){ grid-column:3; grid-row:1; }
+    .dockt td:nth-child(4){ grid-column:3; grid-row:2; }
+    .dockt td:nth-child(2){ grid-column:2; grid-row:1 / span 2; }
+    .dockt td:nth-child(6){ grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+    .dockt select{ max-width:none; flex:1; }
+  }
   .drawer h3{ font-size:20px; margin:0 0 2px; display:flex; gap:10px; align-items:center; }
   .drawer .x{ margin-left:auto; }
   .facts{ display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:14px; margin:12px 0; }
@@ -176,6 +191,10 @@
     </div>
   </div>
 
+  <div class="card" id="dockCard"><h2>On the dock <span id="dockSub">stock in the receiving area, from the SAP physical stock export</span></h2>
+    <div id="dock"></div>
+  </div>
+
   <div class="card" id="inCard"><h2>Open in SAP <span id="inSub">inbound deliveries from the PRDI export</span></h2>
     <div id="inbound"></div>
   </div>
@@ -192,7 +211,7 @@
     <div class="note" id="impNote"></div>
     <div class="note" id="impSap" style="margin-top:6px"></div>
     <div class="top" style="margin:10px 0 0"><input type="file" id="impFile" accept=".xlsx" style="display:none"><button class="btn" id="impBtn">Import a workbook (.xlsx)</button><span class="note" id="impMsg"></span></div>
-    <div class="note" style="margin-top:8px">Takes any of three: the truck schedule workbook; the <b>/SCWM/PRDI</b> delivery list (Export &rarr; Spreadsheet); or the <b>/SCWM/MON</b> Inbound Delivery Item list. It works out which one it is. SAP exports replace the last one; nothing is sent to SAP.</div>
+    <div class="note" style="margin-top:8px">Takes any of three: the truck schedule workbook; the <b>/SCWM/PRDI</b> delivery list (Export &rarr; Spreadsheet); the <b>/SCWM/MON</b> Inbound Delivery Item list; or the <b>/SCWM/MON</b> Physical Stock list (only the dock is kept). It works out which one it is. SAP exports replace the last one; nothing is sent to SAP.</div>
   </div>
 </main>
 
@@ -257,7 +276,7 @@ function paint(){
   const isToday = DAYK === D.today;
   $('dayTitle').textContent = isToday ? 'Receiving today' : 'Receiving ' + dayName(day0(DAYK));
   $('todayBtn').classList.toggle('on', isToday);
-  attention(); tiles(); timeline(); list(); week(); yard(); put(); sap(); inbound(); months(); carriers(); imports();
+  attention(); tiles(); timeline(); list(); week(); yard(); put(); sap(); dock(); inbound(); months(); carriers(); imports();
 }
 
 /* ---- what needs somebody ---- */
@@ -267,6 +286,7 @@ function attention(){
   if(late.length) rows.push(['bad', late.length + (late.length === 1 ? ' truck is' : ' trucks are') + ' over 2 hours past the appointment', late.map(t => esc(t.carrier) + ' ' + clock(t.apptAt)).join(', '), 'listCard']);
   const old = D.yard.filter(t => t.waitDays > 2);
   if(old.length) rows.push(['bad', old.length + ' trailer' + (old.length === 1 ? ' has' : 's have') + ' been in the yard more than 2 days', 'oldest ' + ageTxt(old[0].waitDays) + ': ' + esc(old[0].carrier) + ' ' + esc(old[0].ref), 'yardCard']);
+  if(D.dock && D.dock.unexplained) rows.push(['warn', D.dock.unexplained + ' item' + (D.dock.unexplained === 1 ? ' has' : 's have') + ' been on the dock more than a day with no reason given', 'pick a reason so leads can see what is holding it', 'dockCard']);
   const slow = D.putaway.filter(t => t.waitDays > 1);
   if(slow.length) rows.push(['warn', slow.length + ' load' + (slow.length === 1 ? ' was' : 's were') + ' received more than a day ago and not put away', '', 'putCard']);
   const el = $('attention');
@@ -390,6 +410,43 @@ function sap(){
       top.map(p => '<tr><td><b>' + esc(p.name) + '</b></td><td class="n">' + p.n + '</td><td class="n">' + (p.first != null ? clock(day0(D.today) + p.first * 3600000) + ' - ' + clock(day0(D.today) + p.last * 3600000) : '') + '</td></tr>').join('') + '</tbody></table>' : '<div class="empty">No put away confirmed today yet.</div>');
 }
 
+/* ---- stock sitting on the dock, with the reason it is there ---- */
+let DOCKBIN = 'all';
+function dock(){
+  const K = D.dock;
+  if(!K){ $('dock').innerHTML = '<div class="empty">No physical stock export brought in yet. In /SCWM/MON: Stock and Bin &rarr; Physical Stock, export to a spreadsheet and import it below.</div>'; return; }
+  $('dockSub').textContent = 'stock in the receiving area, as of ' + (K.asOf ? dayName(K.asOf) + ' ' + clock(K.asOf) : '?');
+  const rows = K.rows.filter(r => DOCKBIN === 'all' || r.bin === DOCKBIN);
+  const opts = (cur) => '<option value="">' + (cur ? 'No reason' : 'Why is it here?') + '</option>' + K.reasons.map(x => '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>').join('');
+  $('dock').innerHTML = '<div class="seg binseg"><button data-b="all" class="' + (DOCKBIN === 'all' ? 'on' : '') + '">All ' + K.rows.length + '</button>' +
+      K.bins.map(b => '<button data-b="' + esc(b.bin) + '" class="' + (DOCKBIN === b.bin ? 'on' : '') + '">' + esc(binName(b.bin)) + ' ' + b.rows + '</button>').join('') + '</div>' +
+    '<div class="note" style="margin:6px 0 8px">' + (K.stuck ? '<b>' + K.stuck + '</b> on the dock more than a day' + (K.unexplained ? ', <b style="color:var(--crit)">' + K.unexplained + ' with no reason yet</b>' : ', every one has a reason') + '.' : 'Nothing on the dock more than a day.') + ' Pick a reason and it stays with that stock until it moves.</div>' +
+    (rows.length ? '<div class="tw"><table class="r dockt"><thead><tr><th>Bin</th><th>Product</th><th class="n">Qty</th><th class="n">On dock</th><th class="hide-sm">Came in on</th><th>Reason</th></tr></thead><tbody>' +
+      rows.map(r => '<tr data-key="' + esc(r.key) + '"><td><b>' + esc(binName(r.bin)) + '</b></td><td><b class="ref">' + esc(r.product) + '</b><br><small class="note">' + esc(r.desc) + '</small></td>' +
+        '<td class="n">' + (+r.qty).toLocaleString() + ' <small class="note">' + esc(r.uom) + '</small></td>' +
+        '<td class="n"><span class="age ' + ageCls(r.days) + '">' + ageTxt(r.days) + '</span></td>' +
+        '<td class="hide-sm">' + (r.doc ? '<a href="#" data-doc="' + esc(r.doc) + '" class="ref">' + esc(r.asn || r.doc) + '</a>' : '<small class="note">&ndash;</small>') + '</td>' +
+        '<td><select data-reason aria-label="Reason">' + opts(r.note && r.note.reason) + '</select>' +
+          '<button class="btn sm quiet" data-note title="Add a note">' + (r.note && r.note.note ? 'Note' : '+ Note') + '</button>' +
+          (r.note ? '<small class="note dnote">' + (r.note.note ? esc(r.note.note) + ' &middot; ' : '') + (r.note.by ? esc(r.note.by) + ', ' : '') + dayName(r.note.at) + '</small>' : '') + '</td></tr>').join('') +
+      '</tbody></table></div>' : '<div class="empty">Nothing in this bin.</div>');
+  $('dock').querySelectorAll('button[data-b]').forEach(b => b.onclick = () => { DOCKBIN = b.dataset.b; dock(); });
+  $('dock').querySelectorAll('a[data-doc]').forEach(a => a.onclick = e => { e.preventDefault(); openDelivery(a.dataset.doc); });
+  $('dock').querySelectorAll('tr[data-key]').forEach(tr => {
+    const r = K.rows.find(x => x.key === tr.dataset.key);
+    const save = async (reason, note) => {
+      try{ await post('/api/receiving/dock', { key: r.key, reason, note }); toast(reason || note ? 'Saved' : 'Cleared'); await load(); }
+      catch(e){ toast(e.message); }
+    };
+    tr.querySelector('select').onchange = e => save(e.target.value, r.note ? r.note.note : '');
+    tr.querySelector('[data-note]').onclick = () => {
+      const n = prompt('Note for ' + r.product + ' in ' + binName(r.bin) + ':', r.note ? r.note.note : '');
+      if(n != null) save(r.note ? r.note.reason : '', n.trim());
+    };
+  });
+}
+const binName = b => ({ 'STAGING AREA': 'GR staging', 'INV-ADJUST': 'Inv. adjust' })[b] || b;
+
 /* ---- open inbound deliveries in SAP (PRDI + MON exports) ---- */
 const SST = { transit: 'scheduled', yard: 'yard', receiving: 'unloading', putaway: 'received', done: 'done' };
 const sapChip = d => '<span class="chip ' + SST[d.state] + '"><i></i>' + esc(d.stateLabel) + '</span>';
@@ -496,7 +553,8 @@ $('impFile').onchange = async () => {
   $('impMsg').textContent = 'Reading ' + f.name + '...';
   try{
     const r = await post('/api/receiving/import', null, { headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': f.name }, body: f });
-    $('impMsg').textContent = r.sap ? 'SAP ' + r.import.kind.join(' and ') + ': ' + [r.import.deliveries != null ? r.import.deliveries + ' deliveries' : '', r.import.lines != null ? r.import.lines + ' lines' : ''].filter(Boolean).join(', ') + '.'
+    $('impMsg').textContent = r.sap ? 'SAP ' + r.import.kind.join(' and ') + ': ' + [r.import.deliveries != null ? r.import.deliveries + ' deliveries' : '', r.import.lines != null ? r.import.lines + ' lines' : '',
+        r.import.dock != null ? r.import.dock + ' rows on the dock (of ' + r.import.stockRows + ' in the warehouse)' : ''].filter(Boolean).join(', ') + '.'
       : r.import.added + ' new trucks, ' + r.import.updated + ' updated, from ' + r.import.sheets.length + ' sheets.';
     await load();
   }catch(e){ $('impMsg').textContent = e.message; }
