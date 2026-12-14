@@ -9,71 +9,124 @@
      Top: the drivers to send to a door, in type big enough to read across
      the shack, with a chime until somebody taps "Driver told". Below: the
      trucks due today, each with an Arrived button, which is what puts a
-     trailer in the yard on the receiving dock board. No menus, no bar. */
-  :root{ --bg:#111214; --tile:#1b1d21; --ring:#2c2f35; --ink:#f1f1ee; --ink2:#b9b8b2; --muted:#8d8c86; --call:#e8a000; --callbg:#3a2a00; --good:#22c08a; --late:#e05555; --blue:#3987e5; }
+     trailer in the yard on the receiving dock board. Dressed like the rest
+     of the dashboard: the black Hubbell bar over an amber line. */
+  :root{ --bg:#0f1012; --panel:#17191c; --panel2:#1d2024; --ring:#2a2d33; --ink:#f3f2ee; --ink2:#c2c1bb; --muted:#8e8d87;
+         --amber:#FFC000; --call:#FFC000; --callbg:#2b2205; --good:#22c08a; --late:#ff6b6b; --blue:#3987e5; }
   *{ box-sizing:border-box; }
-  body{ margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 "Segoe UI", system-ui, sans-serif; }
-  header{ display:flex; align-items:center; gap:16px; padding:12px 20px; border-bottom:1px solid var(--ring); }
-  header h1{ margin:0; font-size:22px; font-weight:800; letter-spacing:.02em; }
-  header .clock{ font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--ink2); }
+  html, body{ min-height:100%; }
+  body{ margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 "Segoe UI", system-ui, sans-serif; display:flex; flex-direction:column; }
+  header{ display:flex; align-items:center; gap:18px; padding:0 24px; height:76px; background:#000; border-bottom:3px solid var(--amber); flex:none; }
+  .brand{ display:flex; align-items:center; gap:16px; }
+  .brand img{ height:40px; display:block; }
+  .brand .sep{ width:1px; height:38px; background:#3a3a3a; }
+  .brand .ttl b{ display:block; font-size:20px; font-weight:900; letter-spacing:.06em; }
+  .brand .ttl b em{ font-style:normal; color:var(--amber); }
+  .brand .ttl span{ display:block; font-size:12px; font-weight:700; letter-spacing:.22em; text-transform:uppercase; color:var(--muted); margin-top:1px; }
   .grow{ flex:1; }
-  button{ font:inherit; font-weight:800; border-radius:8px; border:2px solid var(--ring); background:var(--tile); color:var(--ink); padding:10px 16px; cursor:pointer; min-height:48px; }
+  .when{ text-align:right; line-height:1.1; }
+  .when .clock{ font-size:30px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .when .date{ font-size:13px; color:var(--muted); font-weight:700; letter-spacing:.04em; }
+  .guard{ display:flex; align-items:center; gap:10px; padding:6px 12px 6px 6px; border:1px solid #333; border-radius:30px; cursor:pointer; background:#111; color:var(--ink); font:inherit; min-height:0; }
+  .guard .av{ width:32px; height:32px; border-radius:50%; background:var(--amber); color:#000; display:grid; place-items:center; font-weight:900; font-size:13px; }
+  .guard small{ display:block; font-size:10px; letter-spacing:.12em; color:var(--muted); font-weight:800; text-transform:uppercase; line-height:1.1; }
+  .guard b{ display:block; font-size:14px; line-height:1.2; text-align:left; }
+  button{ font:inherit; font-weight:800; border-radius:8px; border:1px solid var(--ring); background:var(--panel2); color:var(--ink); padding:10px 16px; cursor:pointer; min-height:46px; }
+  button:hover{ border-color:#4a4e56; }
+  button:disabled{ opacity:.5; cursor:default; }
   button.go{ background:var(--good); border-color:var(--good); color:#04130c; }
-  button.big{ font-size:22px; padding:14px 26px; min-height:64px; }
-  main{ padding:16px 20px 40px; max-width:1400px; margin:0 auto; }
-  h2{ font-size:14px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:22px 0 10px; }
+  button.go:hover{ filter:brightness(1.08); }
+  button.big{ font-size:22px; padding:14px 28px; min-height:68px; border-radius:10px; }
+  .sound{ display:flex; align-items:center; gap:8px; border-color:var(--amber); color:var(--amber); background:transparent; min-height:42px; }
+  .sound svg{ width:18px; height:18px; }
+  .sound.on{ border-color:#333; color:var(--ink2); }
+  main{ padding:18px 24px 24px; width:100%; max-width:1500px; margin:0 auto; flex:1; }
+  .stats{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin:0 0 18px; }
+  .stat{ background:var(--panel); border:1px solid var(--ring); border-top:4px solid var(--c, #444); border-radius:10px; padding:12px 16px; }
+  .stat span{ display:block; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .stat b{ display:block; font-size:40px; font-weight:900; font-variant-numeric:tabular-nums; line-height:1.1; margin-top:2px; }
+  .stat b small{ font-size:18px; color:var(--muted); font-weight:700; }
+  .stat.hot{ background:var(--callbg); } .stat.hot b{ color:var(--amber); }
+  .panel{ background:var(--panel); border:1px solid var(--ring); border-radius:12px; margin:0 0 18px; overflow:hidden; }
+  .panel > h2{ display:flex; align-items:center; gap:10px; margin:0; padding:12px 18px; font-size:13px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--ink2); background:var(--panel2); border-bottom:1px solid var(--ring); }
+  .panel > h2 .n{ margin-left:auto; font-size:12px; letter-spacing:.04em; text-transform:none; color:var(--muted); font-weight:700; }
+  .panel > .in{ padding:14px 18px; overflow-x:auto; }
+  .panel.callp{ border-color:#3a3320; }
   .calls{ display:grid; gap:12px; }
-  .call{ display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:24px; background:var(--callbg); border:3px solid var(--call); border-radius:12px; padding:16px 22px; animation:pulse 1.6s ease-in-out infinite; }
-  @keyframes pulse{ 50%{ border-color:#6b4a00; } }
-  .call .trl{ font-family:ui-monospace,Consolas,monospace; font-size:40px; font-weight:800; letter-spacing:.02em; }
-  .call .who{ font-size:18px; color:var(--ink2); }
-  .call .door{ text-align:center; }
-  .call .door small{ display:block; font-size:16px; font-weight:800; letter-spacing:.1em; color:var(--call); }
-  .call .door b{ font-size:96px; line-height:.95; font-weight:900; color:var(--call); }
-  .none{ border:2px dashed var(--ring); border-radius:12px; padding:22px; font-size:20px; color:var(--muted); text-align:center; }
-  table{ width:100%; border-collapse:collapse; font-size:18px; }
-  th{ text-align:left; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:6px 10px; border-bottom:1px solid var(--ring); }
-  td{ padding:10px; border-bottom:1px solid var(--ring); vertical-align:middle; }
-  td.ref{ font-family:ui-monospace,Consolas,monospace; font-weight:700; }
+  .call{ display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:28px; background:var(--callbg); border:3px solid var(--call); border-radius:12px; padding:16px 24px; animation:pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse{ 50%{ border-color:#6b5200; box-shadow:0 0 0 6px rgba(255,192,0,.08); } }
+  .call .lab{ font-size:12px; font-weight:800; letter-spacing:.12em; color:var(--amber); text-transform:uppercase; }
+  .call .trl{ font-family:ui-monospace, Consolas, monospace; font-size:42px; font-weight:800; letter-spacing:.02em; line-height:1.1; }
+  .call .who{ font-size:18px; color:var(--ink2); margin-top:2px; }
+  .call .door{ text-align:center; background:#000; border-radius:10px; padding:8px 22px 10px; min-width:150px; }
+  .call .door small{ display:block; font-size:14px; font-weight:800; letter-spacing:.2em; color:var(--muted); }
+  .call .door b{ font-size:92px; line-height:.95; font-weight:900; color:var(--amber); }
+  .clear{ display:flex; align-items:center; gap:18px; padding:10px 4px; }
+  .clear .ok{ width:54px; height:54px; border-radius:50%; background:rgba(34,192,138,.14); border:2px solid var(--good); display:grid; place-items:center; flex:none; }
+  .clear .ok svg{ width:28px; height:28px; }
+  .clear b{ display:block; font-size:22px; }
+  .clear span{ color:var(--muted); font-size:15px; }
+  .none{ padding:16px 4px; font-size:16px; color:var(--muted); }
+  table{ width:100%; border-collapse:collapse; font-size:17px; }
+  th{ text-align:left; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); padding:4px 10px 8px; border-bottom:1px solid var(--ring); }
+  td{ padding:11px 10px; border-bottom:1px solid #23262b; vertical-align:middle; }
+  tbody tr:last-child td{ border-bottom:0; }
+  tbody tr:hover td{ background:rgba(255,255,255,.02); }
+  td.t{ font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td.ref{ font-family:ui-monospace, Consolas, monospace; font-weight:700; letter-spacing:.02em; }
   td.r{ text-align:right; }
-  .late{ color:var(--late); font-weight:800; }
-  .tag{ display:inline-block; padding:3px 10px; border-radius:20px; font-size:14px; font-weight:800; background:var(--ring); }
-  .tag.door{ background:var(--blue); color:#fff; } .tag.yard{ background:#2a3b55; }
-  .cols{ display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:24px; }
-  form.walk{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
-  form.walk input{ font:inherit; font-size:18px; padding:10px 12px; border-radius:8px; border:2px solid var(--ring); background:var(--tile); color:var(--ink); min-width:0; flex:1 1 160px; }
-  .sound{ border-color:var(--call); color:var(--call); }
-  .toast{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:12px 20px; border-radius:8px; font-weight:800; display:none; }
+  td small{ color:var(--muted); font-size:13px; }
+  .late{ color:var(--late); }
+  .late small{ color:var(--late); font-weight:800; letter-spacing:.06em; }
+  .tag{ display:inline-block; padding:4px 12px; border-radius:20px; font-size:13px; font-weight:800; background:#2a2d33; color:var(--ink2); white-space:nowrap; }
+  .tag.door{ background:var(--amber); color:#000; } .tag.yard{ background:#1f3350; color:#cfe2ff; }
+  .cols{ display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:18px; align-items:start; }
+  form.walk{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:12px; align-items:end; }
+  form.walk label{ display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  form.walk input{ font:inherit; font-size:18px; padding:11px 12px; border-radius:8px; border:1px solid #3a3e45; background:#0f1012; color:var(--ink); min-width:0; }
+  form.walk input:focus{ outline:2px solid var(--amber); outline-offset:0; border-color:transparent; }
+  form.walk .hint{ grid-column:1 / -1; font-size:13px; color:var(--muted); text-transform:none; letter-spacing:0; font-weight:600; }
+  footer{ display:flex; gap:16px; justify-content:space-between; padding:10px 24px; font-size:12px; color:#6f6e69; border-top:1px solid #1e2023; flex:none; }
+  footer a{ color:#8e8d87; }
+  .toast{ position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:var(--amber); color:#000; padding:12px 22px; border-radius:10px; font-weight:800; display:none; box-shadow:0 8px 24px rgba(0,0,0,.5); }
   .note{ color:var(--muted); font-size:14px; }
-  @media (max-width:900px){ .cols{ grid-template-columns:minmax(0,1fr); } .call{ grid-template-columns:minmax(0,1fr) auto; } .call .trl{ font-size:28px; } .call .door b{ font-size:64px; } .call button{ grid-column:1 / -1; } }
+  @media (max-width:1000px){ .cols{ grid-template-columns:minmax(0,1fr); } .stats{ grid-template-columns:repeat(2, minmax(0,1fr)); } .brand .ttl span{ display:none; } }
+  @media (max-width:700px){ header{ height:auto; padding:10px 14px; flex-wrap:wrap; } .brand .sep, .when .date{ display:none; } main{ padding:14px; }
+    .call{ grid-template-columns:minmax(0,1fr); gap:12px; padding:14px; } .call .trl{ font-size:28px; overflow-wrap:anywhere; } .call .door{ min-width:0; display:flex; align-items:center; justify-content:center; gap:14px; } .call .door b{ font-size:56px; }
+    form.walk{ grid-template-columns:minmax(0,1fr); } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Gate</h1><div class="clock" id="clock"></div>
+  <div class="brand"><img src="/web/logo.png" alt="Hubbell"><div class="sep"></div><div class="ttl"><b>ARDEN OPS <em>GATE</em></b><span>Guard station</span></div></div>
   <div class="grow"></div>
-  <span class="note" id="who"></span>
-  <button class="sound" id="soundBtn">Turn the chime on</button>
+  <button class="sound" id="soundBtn"></button>
+  <button class="guard" id="who" title="Change the name on the steps you tap"></button>
+  <div class="when"><div class="clock" id="clock"></div><div class="date" id="date"></div></div>
 </header>
 <main>
-  <h2>Send these drivers to a door</h2>
-  <div class="calls" id="calls"></div>
+  <div class="stats" id="stats"></div>
+  <section class="panel callp"><h2>Send these drivers to a door <span class="n" id="callN"></span></h2><div class="in"><div class="calls" id="calls"></div></div></section>
   <div class="cols">
     <div>
-      <h2>Due today <span class="note" id="dueN" style="text-transform:none;letter-spacing:0"></span></h2>
-      <div id="due"></div>
-      <h2>Truck not on the list?</h2>
-      <form class="walk" id="walk"><input id="wCar" list="carList" placeholder="Carrier" autocomplete="off"><input id="wRef" placeholder="Trailer or container number" autocomplete="off"><button class="go" type="submit">Check it in</button></form>
-      <datalist id="carList"></datalist>
+      <section class="panel"><h2>Due today <span class="n" id="dueN"></span></h2><div class="in"><div id="due"></div></div></section>
+      <section class="panel"><h2>Truck without an appointment</h2><div class="in">
+        <form class="walk" id="walk">
+          <label>Carrier<input id="wCar" list="carList" placeholder="For example Estes" autocomplete="off"></label>
+          <label>Trailer or container number<input id="wRef" placeholder="For example TRL55501" autocomplete="off"></label>
+          <button class="go" type="submit">Check it in</button>
+          <div class="hint">It goes straight into the yard on the receiving board.</div>
+        </form>
+        <datalist id="carList"></datalist>
+      </div></section>
     </div>
     <div>
-      <h2>Here now</h2>
-      <div id="here"></div>
-      <h2>Told today</h2>
-      <div id="told"></div>
+      <section class="panel"><h2>On site now <span class="n" id="hereN"></span></h2><div class="in"><div id="here"></div></div></section>
+      <section class="panel"><h2>Drivers told today</h2><div class="in"><div id="told"></div></div></section>
     </div>
   </div>
 </main>
+<footer><span>Hubbell Arden Ops Dashboard &middot; Gate</span><a href="/logout">Sign out</a></footer>
 <div class="toast" id="toast"></div>
 <script>
 (function(){
@@ -86,7 +139,11 @@ let D = null;
 /* who taps here: the guard's name, asked once, "Gate" until then */
 const ME_KEY = 'rcv-by';
 const me = () => { try{ return localStorage.getItem(ME_KEY) || 'Gate'; }catch(e){ return 'Gate'; } };
-function paintWho(){ $('who').innerHTML = 'Tapping as <b style="cursor:pointer;text-decoration:underline" id="whoName">' + esc(me()) + '</b>'; $('whoName').onclick = () => { const n = (prompt('Your name:', me()) || '').trim(); if(n){ try{ localStorage.setItem(ME_KEY, n); }catch(e){} } paintWho(); }; }
+function paintWho(){
+  const n = me(), ini = n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  $('who').innerHTML = '<span class="av">' + esc(ini) + '</span><span><small>On the gate</small><b>' + esc(n) + '</b></span>';
+}
+$('who').onclick = () => { const n = (prompt('Your name, so the trucks you check in carry it:', me()) || '').trim(); if(n){ try{ localStorage.setItem(ME_KEY, n); }catch(e){} } paintWho(); };
 paintWho();
 function toast(t){ const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2500); }
 async function post(path, body){
@@ -112,8 +169,9 @@ function ding(){
 }
 function paintSound(){
   const live = soundOn && AC && AC.state === 'running';
-  $('soundBtn').textContent = live ? 'Chime on' : soundOn ? 'Click to wake the chime' : 'Turn the chime on';
-  $('soundBtn').style.opacity = live ? .6 : 1;
+  const bell = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>' + (live ? '' : '<path d="M3 3l18 18"/>') + '</svg>';
+  $('soundBtn').innerHTML = bell + (live ? 'Chime on' : soundOn ? 'Click to wake the chime' : 'Turn the chime on');
+  $('soundBtn').classList.toggle('on', !!live);
 }
 function wake(){ try{ if(!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if(AC.state !== 'running') AC.resume().then(paintSound); }catch(e){} paintSound(); }
 $('soundBtn').onclick = () => {
@@ -142,17 +200,23 @@ function paint(){
   if(fresh && !first && soundOn) ding();
   first = false;
   document.title = (calls.length ? '(' + calls.length + ') ' : '') + 'Gate - Hubbell Arden Ops';
-  $('calls').innerHTML = calls.length ? calls.map(c => '<div class="call"><div><div class="trl">' + (esc(c.ref) || '(no trailer number)') + '</div><div class="who">' + esc(c.carrier) + ' &middot; sent ' + mins(c.at) + (c.by ? ' by ' + esc(c.by) : '') + '</div></div>' +
+  $('callN').textContent = calls.length ? calls.length + ' waiting' : '';
+  $('calls').innerHTML = calls.length ? calls.map(c => '<div class="call"><div><div class="lab">Trailer</div><div class="trl">' + (esc(c.ref) || '(no trailer number)') + '</div><div class="who">' + esc(c.carrier) + ' &middot; sent ' + mins(c.at) + (c.by ? ' by ' + esc(c.by) : '') + '</div></div>' +
       '<div class="door"><small>DOOR</small><b>' + esc(String(c.door).replace(/^Door\s*/i, '')) + '</b></div><button class="go big" data-ack="' + c.id + '">Driver told</button></div>').join('')
-    : '<div class="none">No drivers waiting for a door. When receiving sends a trailer to a door it shows here' + (soundOn ? ' with a chime.' : '. Turn the chime on at the top right.') + '</div>';
+    : '<div class="clear"><div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="#22c08a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><div><b>All clear. No drivers are waiting for a door.</b>' +
+      '<span>When receiving sends a trailer to a door, it shows up here' + (soundOn ? ' with a chime.' : '. Turn the chime on at the top right to hear it.') + '</span></div></div>';
   $('calls').querySelectorAll('[data-ack]').forEach(b => b.onclick = async () => {
     try{ await post('/api/receiving/ack', { id: b.dataset.ack }); toast('Marked told'); load(); }catch(e){ toast(e.message); }
   });
   /* due today, not here yet */
   const due = D.trucks.filter(t => t.stage === 'scheduled' || t.stage === 'noshow').sort((a, b) => a.apptAt - b.apptAt);
   $('dueN').textContent = due.length ? due.length + ' still to come' : '';
+  const atDoor = D.yard.filter(t => (t.stage === 'atdoor' || t.stage === 'unloading') && t.door).length, inYard = D.yard.length - atDoor;
+  const stat = (lab, n, c, hot) => '<div class="stat' + (hot ? ' hot' : '') + '" style="--c:' + c + '"><span>' + lab + '</span><b>' + n + '</b></div>';
+  $('stats').innerHTML = stat('Drivers to send', calls.length, '#FFC000', calls.length > 0) + stat('Still due today', due.length, '#8e8d87') +
+    stat('In the yard', inYard, '#3987e5') + stat('At the doors', atDoor + '<small> of ' + (D.doors || []).length + '</small>', '#22c08a');
   $('due').innerHTML = due.length ? '<table><thead><tr><th>Appt</th><th>Carrier</th><th>Trailer</th><th>From</th><th></th></tr></thead><tbody>' +
-    due.map(t => '<tr><td class="' + (t.late ? 'late' : '') + '">' + (t.apptTime ? clock(t.apptAt) : '&ndash;') + (t.late ? '<br><small>late</small>' : '') + '</td><td><b>' + esc(t.carrier) + '</b></td><td class="ref">' + (esc(t.ref) || '&ndash;') + '</td><td>' + esc(t.from) + '</td>' +
+    due.map(t => '<tr><td class="t' + (t.late ? ' late' : '') + '">' + (t.apptTime ? clock(t.apptAt) : '&ndash;') + (t.late ? '<br><small>LATE</small>' : '') + '</td><td><b>' + esc(t.carrier) + '</b></td><td class="ref">' + (esc(t.ref) || '&ndash;') + '</td><td>' + esc(t.from) + '</td>' +
       '<td class="r"><button class="go" data-arr="' + t.id + '">Arrived</button></td></tr>').join('') + '</tbody></table>'
     : '<div class="none">Every truck booked for today has checked in.</div>';
   $('due').querySelectorAll('[data-arr]').forEach(b => b.onclick = async () => {
@@ -161,10 +225,11 @@ function paint(){
   });
   /* here now: in the yard waiting, or at a door */
   const here = D.yard.slice().sort((a, b) => (a.door ? 1 : 0) - (b.door ? 1 : 0));
+  $('hereN').textContent = here.length ? here.length + ' truck' + (here.length === 1 ? '' : 's') : '';
   $('here').innerHTML = here.length ? '<table><tbody>' + here.map(t => '<tr><td><b>' + esc(t.carrier) + '</b><br><small class="note">' + esc(t.from) + '</small></td><td class="ref">' + esc(t.ref) + '</td><td class="r">' +
-      ((t.stage === 'atdoor' || t.stage === 'unloading') && t.door ? '<span class="tag door">' + esc(t.door) + '</span>' : '<span class="tag yard">In the yard' + (t.waitDays ? ', ' + t.waitDays + ' d' : '') + '</span>') + '</td></tr>').join('') + '</tbody></table>'
+      ((t.stage === 'atdoor' || t.stage === 'unloading') && t.door ? '<span class="tag door">At ' + esc(t.door) + '</span>' : '<span class="tag yard">In the yard' + (t.waitDays ? ', ' + t.waitDays + ' d' : '') + '</span>') + '</td></tr>').join('') + '</tbody></table>'
     : '<div class="none">Nobody in the yard.</div>';
-  $('told').innerHTML = D.calls.told.length ? '<table><tbody>' + D.calls.told.map(c => '<tr><td class="ref">' + esc(c.ref) + '</td><td>' + esc(c.door) + '</td><td class="r note">' + clock(c.ack.at) + (c.ack.by ? ' &middot; ' + esc(c.ack.by) : '') + '</td></tr>').join('') + '</tbody></table>' : '<div class="note">None yet today.</div>';
+  $('told').innerHTML = D.calls.told.length ? '<table><tbody>' + D.calls.told.map(c => '<tr><td class="ref">' + esc(c.ref) + '</td><td>' + esc(c.door) + '</td><td class="r note">' + clock(c.ack.at) + (c.ack.by ? ' &middot; ' + esc(c.ack.by) : '') + '</td></tr>').join('') + '</tbody></table>' : '<div class="none">Nobody told yet today.</div>';
   $('carList').innerHTML = (D.carriers || []).map(c => '<option value="' + esc(c) + '">').join('');
 }
 /* a truck that turns up without an appointment: added for now, checked in */
@@ -180,7 +245,7 @@ $('walk').onsubmit = async e => {
     load();
   }catch(err){ toast(err.message); }
 };
-function tick(){ $('clock').textContent = clock(Date.now()); }
+function tick(){ $('clock').textContent = clock(Date.now()); $('date').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }); }
 tick(); setInterval(tick, 10000);
 load();
 try{ const es = new EventSource('/api/events'); let tm = null; es.addEventListener('receiving', () => { clearTimeout(tm); tm = setTimeout(load, 300); }); }catch(e){}
