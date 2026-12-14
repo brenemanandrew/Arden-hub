@@ -268,11 +268,11 @@
   .pp .pn small i.job{ font-style:normal; font-weight:700; color:var(--ink); }
   .jobov{ position:fixed; inset:0; background:rgba(0,0,0,.45); display:grid; place-items:center; z-index:200; }
   .jobbox{ background:var(--surface, #fff); border-radius:12px; padding:18px 20px; width:min(420px, 92vw); box-shadow:0 12px 40px rgba(0,0,0,.35); display:flex; flex-direction:column; gap:10px; }
-  .jobbox > b{ font-size:17px; } .jobbox > span{ color:var(--ink-2); font-size:13px; margin-top:-6px; }
+  .jobbox > b{ font-size:17px; }
   .jobbox .jobs{ display:grid; grid-template-columns:1fr auto; gap:8px; }
   .jobbox .jobs .btn{ grid-column:1; text-align:left; font-weight:700; } .jobbox .jobs .btn.on{ border-color:#FFC000; box-shadow:inset 4px 0 0 #FFC000; }
   .jobbox .jobs .rmj{ grid-column:2; border:0; background:none; font-size:18px; color:var(--ink-2); cursor:pointer; }
-  .jobbox #jobOther{ grid-column:1 / -1; } .jobbox #jobCancel{ align-self:flex-end; }
+  .jobbox #jobOther{ grid-column:1 / -1; }
   .usual{ display:flex; flex-direction:column; gap:6px; margin:8px 0 0; }
   .usual .btn.go{ background:#FFC000; border-color:#FFC000; color:#000; font-weight:800; }
   .usual .uh{ font-size:12px; color:var(--muted, #777); line-height:1.35; }
@@ -734,13 +734,13 @@ function crew(){
   $('crew').querySelectorAll('[data-sh]').forEach(b => b.onclick = e => { e.stopPropagation(); CSHIFT = b.dataset.sh; try{ localStorage.setItem('crew-shift', CSHIFT); }catch(err){} crew(); });
   $('crewEdit').textContent = CEDIT ? 'Done' : 'Edit the list';
   const shLab = CSHIFT === 'all' ? 'everybody' : CSHIFT + ' shift';
-  if($('useUsual')) $('useUsual').onclick = () => crewOp({ op: 'useUsual', shift: CSHIFT }, 'The usual ' + shLab + ' crew is on');
+  if($('useUsual')) $('useUsual').onclick = () => crewOp({ op: 'useUsual', shift: CSHIFT }, 'Usual crew loaded');
   if($('saveUsual')) $('saveUsual').onclick = () => {
     const u = (L.usual || {})[CSHIFT];
-    if(u && !confirm('Replace the usual ' + shLab + ' crew with what the board shows now?')) return;
-    crewOp({ op: 'saveUsual', shift: CSHIFT }, 'Saved as the usual ' + shLab + ' crew');
+    if(u && !confirm('Replace the usual ' + shLab + ' crew with this?')) return;
+    crewOp({ op: 'saveUsual', shift: CSHIFT }, 'Saved');
   };
-  if($('forgetUsual')) $('forgetUsual').onclick = () => { if(confirm('Forget the usual ' + shLab + ' crew?')) crewOp({ op: 'forgetUsual', shift: CSHIFT }, 'Forgotten'); };
+  if($('forgetUsual')) $('forgetUsual').onclick = () => { if(confirm('Delete the usual ' + shLab + ' crew?')) crewOp({ op: 'forgetUsual', shift: CSHIFT }, 'Deleted'); };
   $('crew').querySelectorAll('.pp').forEach(crewDrag);
   $('crew').querySelectorAll('.area[data-area]').forEach(el => el.onclick = e => {
     if(e.target.closest('.pp, button')) return;
@@ -771,12 +771,11 @@ function usualBar(L){
   const mine = L.people.filter(p => CSHIFT === 'all' || p.shift === CSHIFT), placed = mine.filter(p => p.area).length;
   let h = '<div class="usual">';
   if(u && u.n){
-    h += (placed === 0 ? '<button class="btn sm go" id="useUsual">Put the usual ' + esc(lab) + ' crew on (' + u.n + ')</button>'
-                       : '<button class="btn sm" id="useUsual" title="Places anyone from the usual crew who is not placed yet">Fill in the rest from the usual (' + u.n + ')</button>');
+    h += (placed === 0 ? '<button class="btn sm go" id="useUsual">Load the usual crew</button>'
+                       : '<button class="btn sm" id="useUsual" title="Anyone already placed stays put">Load the rest of the usual crew</button>');
   }
-  h += '<span class="uh">' + (u ? 'Usual crew saved ' + new Date(u.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + (u.by ? ' by ' + esc(u.by) : '') + '. ' : '') +
-    (placed ? '<a href="#" id="saveUsual" onclick="return false">' + (u ? 'Save today as the usual' : 'Save this as the usual ' + esc(lab) + ' crew') + '</a>' : (u ? '' : 'Place people, then save it as the usual crew for ' + esc(lab) + '.')) +
-    (u && CEDIT ? ' &middot; <a href="#" id="forgetUsual" onclick="return false">Forget it</a>' : '') + '</span></div>';
+  h += '<span class="uh">' + (placed ? '<a href="#" id="saveUsual" onclick="return false">' + (u ? 'Update the usual crew' : 'Save as the usual crew') + '</a>' : '') +
+    (u && CEDIT ? ' &middot; <a href="#" id="forgetUsual" onclick="return false">Delete it</a>' : '') + '</span></div>';
   return h;
 }
 async function crewOp(body, msg){
@@ -794,16 +793,15 @@ function pickJob(p, a){
   if(!p) return;
   const close = () => { ov.remove(); CSEL = null; crew(); };
   const ov = document.createElement('div'); ov.className = 'jobov';
-  ov.innerHTML = '<div class="jobbox" role="dialog" aria-label="Which job"><b>' + esc(p.name) + ' on ' + esc(a.name) + '</b><span>Which job?</span><div class="jobs">' +
+  ov.innerHTML = '<div class="jobbox" role="dialog" aria-label="Pick a job"><b>' + esc(p.name.split(' ')[0]) + ' is on&hellip;</b><div class="jobs">' +
     (D.labor.jobs || []).map(j => '<button class="btn' + (p.job === j ? ' on' : '') + '" data-job="' + esc(j) + '">' + esc(j) + '</button>' +
-      (CEDIT ? '<button class="rmj" data-rmj="' + esc(j) + '" title="Take ' + esc(j) + ' off this list">&times;</button>' : '')).join('') +
-    '<button class="btn quiet" id="jobOther">Something else&hellip;</button></div><button class="btn sm quiet" id="jobCancel">Cancel</button></div>';
+      (CEDIT ? '<button class="rmj" data-rmj="' + esc(j) + '" title="Remove ' + esc(j) + '">&times;</button>' : '')).join('') +
+    '<button class="btn quiet" id="jobOther">Other</button></div></div>';
   document.body.appendChild(ov);
-  const go = job => { ov.remove(); crewOp({ op: 'assign', id: p.id, area: a.id, job }, p.name + ' is on ' + job); };
+  const go = job => { ov.remove(); crewOp({ op: 'assign', id: p.id, area: a.id, job }, p.name.split(' ')[0] + ': ' + job); };
   ov.querySelectorAll('[data-job]').forEach(b => b.onclick = () => go(b.dataset.job));
   ov.querySelectorAll('[data-rmj]').forEach(b => b.onclick = () => { ov.remove(); crewOp({ op: 'removeJob', job: b.dataset.rmj }, b.dataset.rmj + ' taken off the list'); });
-  ov.querySelector('#jobOther').onclick = () => { const j = (prompt('What job is ' + p.name + ' on?', '') || '').trim(); if(j) go(j); };
-  ov.querySelector('#jobCancel').onclick = close;
+  ov.querySelector('#jobOther').onclick = () => { const j = (prompt('Job:', '') || '').trim(); if(j) go(j); };
   ov.onclick = e => { if(e.target === ov) close(); };
 }
 function crewDrag(el){
