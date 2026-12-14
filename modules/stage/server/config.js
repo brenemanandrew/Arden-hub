@@ -190,6 +190,9 @@ const DEFAULTS = {
      somewhere the person is, a Google Drive folder say. Blank = off. */
   control: { dir: '' },
   auth: { viewerPassword: '',                        // blank = no login (fine on a LAN)
+          /* the gate's own password (Dec 2026): it opens the gate screen and
+             nothing else, for the security guard. Blank = no gate login. */
+          gatePassword: '',
           /* the wall panel is not for everyone who can open the board, so on
              the cloud copy it sits behind five taps on the logo and this. Not
              a secret worth defending - it keeps a floor screen out of casual
@@ -280,6 +283,7 @@ class Config {
     if(process.env.SLH_MODE) v.mode = process.env.SLH_MODE === 'cloud' ? 'cloud' : 'host';
     if(process.env.SLH_INGEST_SECRET) v.cloud.secret = process.env.SLH_INGEST_SECRET;
     if(process.env.SLH_VIEWER_PASSWORD) v.auth.viewerPassword = process.env.SLH_VIEWER_PASSWORD;
+    if(process.env.SLH_GATE_PASSWORD) v.auth.gatePassword = process.env.SLH_GATE_PASSWORD;
   }
   get(){ return this.values; }
   /* Save a partial update. Only keys the caller sends are changed; overrides
@@ -465,6 +469,7 @@ function sanitize(p){
   if(p.auth && typeof p.auth === 'object'){
     out.auth = {};
     if(typeof p.auth.viewerPassword === 'string') out.auth.viewerPassword = p.auth.viewerPassword;
+    if(typeof p.auth.gatePassword === 'string') out.auth.gatePassword = p.auth.gatePassword;
     if(typeof p.auth.quadCode === 'string') out.auth.quadCode = p.auth.quadCode.trim();
   }
   return out;

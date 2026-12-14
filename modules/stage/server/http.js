@@ -66,7 +66,7 @@ class Api {
   /* Push to every open event stream. */
   broadcast(event, data){
     const msg = 'event: ' + event + '\ndata: ' + JSON.stringify(data || {}) + '\n\n';
-    for(const r of this.clients){ try{ r.write(msg); }catch(e){} }
+    for(const r of this.clients){ if(r.slhGate && event !== 'receiving') continue; try{ r.write(msg); }catch(e){} }
   }
 
   leaseMs(){ const c = this.app.cfg.get().cloud || {}; const m = parseInt(c.leaseMin, 10); return Math.max(1, isNaN(m) ? 10 : m) * 60000; }
@@ -223,8 +223,19 @@ class Api {
        starting on this PC has to be able to ask the one already running to
        stop, and it has no password to offer. The route itself answers only
        to the loopback, and only on the host. */
+    const gpw = (pw && cfg.auth.gatePassword) || '';
+    if(p === '/logout'){
+      res.writeHead(302, { 'Set-Cookie': [clearCookie(req, 'slh'), clearCookie(req, 'slhg')], Location: '/' });
+      res.end();
+      return;
+    }
     if(pw && p !== '/api/health' && p !== '/api/shutdown' && p !== '/login'){
       const given = String(u.query.key || u.query.k || '');
+      if(given && gpw && given === gpw && given !== pw){
+        res.writeHead(302, { 'Set-Cookie': gateCookie(req, gpw), Location: '/gate' });
+        res.end();
+        return;
+      }
       if(given && given === pw){
         /* take the key back out of the address: a bookmark keeps working
            because it sets the cookie again, but the key stops being on
@@ -234,7 +245,20 @@ class Api {
         res.end();
         return;
       }
-      if(!this.viewerOk(req, pw)) return this.loginPage(res, req, p + cleanQuery(u.query, []), false);
+      if(!this.viewerOk(req, pw)){
+        if(!(gpw && gateOk(req, gpw))) return this.loginPage(res, req, p + cleanQuery(u.query, []), false);
+        /* The security login: the gate screen and what it needs, nothing
+           else. Any other page goes back to the gate screen; any other API
+           is refused. The receiving routes check the rest (see slhRole). */
+        req.slhRole = 'gate';
+        const okGet = p === '/gate' || p === '/receiving/gate' || p === '/api/receiving' || p === '/api/events' || p === '/web/logo.png' || p === '/favicon.ico';
+        const okPost = p === '/api/receiving/step' || p === '/api/receiving/truck' || p === '/api/receiving/ack';
+        if(m === 'POST' ? !okPost : !okGet){
+          if(m === 'GET' && p.indexOf('/api/') !== 0) return this.redirect(res, '/gate');
+          return this.json(res, { error: 'the gate login opens the gate screen only' }, 403);
+        }
+        if(p === '/api/receiving') u.query.lite = '1';
+      }
     }
     if(p === '/login'){
       if(!pw) return this.redirect(res, '/');
@@ -244,6 +268,7 @@ class Api {
         const want = String(form.get('pw') || '');
         const to = safeNext(String(form.get('next') || '/'));
         if(want === pw){ res.writeHead(302, { 'Set-Cookie': viewerCookie(req, pw), Location: to }); res.end(); return; }
+        if(gpw && want === gpw){ res.writeHead(302, { 'Set-Cookie': gateCookie(req, gpw), Location: '/gate' }); res.end(); return; }
         return this.loginPage(res, req, to, true);
       }
       return this.loginPage(res, req, safeNext(String(u.query.next || '/')), false);
@@ -490,6 +515,10 @@ class Api {
           return this.json(res, { ok: true, import: r, sap: !!sap });
         }
         const v = parseJson(await readBody(req, 256 * 1024)) || {};
+        if(req.slhRole === 'gate'){
+          const fine = (p === '/api/receiving/step' && v.step === 'arrived' && !v.undo) || (p === '/api/receiving/truck' && !v.id) || p === '/api/receiving/ack';
+          if(!fine) return this.json(res, { error: 'the gate login can check trucks in, add a walk-in and mark a driver told, nothing else' }, 403);
+        }
         let r;
         if(p === '/api/receiving/truck') r = R.upsert(v, by);
         else if(p === '/api/receiving/step') r = R.step(String(v.id || ''), String(v.step || ''), { undo: !!v.undo, door: v.door, at: v.at, by });
@@ -978,6 +1007,7 @@ class Api {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write('retry: 3000\n\n');
     res.write('event: hello\ndata: ' + JSON.stringify({ v: this.app.ingest.version, dv: this.app.dwell.version, now: Date.now() }) + '\n\n');
+    if(req.slhRole === 'gate') res.slhGate = true;
     this.clients.add(res);
     this.app.puller.noteViewer();
     const ping = setInterval(() => { try{ res.write(': ping\n\n'); }catch(e){} this.app.puller.noteViewer(); }, 25000);
@@ -1234,6 +1264,21 @@ function hostViewOk(req, code){
   }
   return false;
 }
+/* the gate login's cookie: its own name and its own hash, so it can never
+   pass for the viewer one */
+function gateToken(pw){
+  return crypto.createHash('sha256').update('slh-gate-v1:' + String(pw)).digest('hex').slice(0, 32);
+}
+function gateCookie(req, pw){
+  return 'slhg=' + gateToken(pw) + '; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax' + (overHttps(req) ? '; Secure' : '');
+}
+function gateOk(req, pw){
+  const want = gateToken(pw);
+  return String(req.headers.cookie || '').split(';').some(bit => { const i = bit.indexOf('='); return i > 0 && bit.slice(0, i).trim() === 'slhg' && bit.slice(i + 1).trim() === want; });
+}
+function clearCookie(req, name){
+  return name + '=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax' + (overHttps(req) ? '; Secure' : '');
+}
 function viewerCookie(req, pw){
   return 'slh=' + viewerToken(pw) + '; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax' +
     (overHttps(req) ? '; Secure' : '');
@@ -1318,4 +1363,4 @@ function sumOf(list){
            rate: hours > 0 ? Math.round((picks / hours) * 10) / 10 : null,
            pct: expected > 0 ? Math.round((picks / expected) * 100) : null };
 }
-module.exports = { Api, safeNext, viewerToken, cleanQuery, quadToken };
+module.exports = { Api, safeNext, viewerToken, gateToken, cleanQuery, quadToken };
