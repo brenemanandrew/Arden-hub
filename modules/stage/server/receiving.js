@@ -27,7 +27,14 @@ const DAY = 86400000;
 const STEPS = ['arrived', 'door', 'unload', 'received', 'putaway'];
 const STEP_LABEL = { arrived: 'Checked in', door: 'At door', unload: 'Unloading', received: 'Received', putaway: 'Put away' };
 const DOORS = 9;
-const DEFAULT_AREAS = [{ id: 'unload', name: 'Unloading' }, { id: 'putaway', name: 'Put away' }, { id: 'replen', name: 'Replen' }];
+const DEFAULT_AREAS = [{ id: 'unload', name: 'Unloading' }, { id: 'putaway', name: 'Put away' }, { id: 'replen', name: 'Replen' }, { id: 'clerical', name: 'Clerical', jobs: true }];
+/* Clerical is one column, not one per desk: each person in it carries the
+   job they are on. The list starts with these and grows as people type new
+   ones in. */
+const DEFAULT_JOBS = ['Receiving clerk', 'Inventory control', 'Cycle counts', 'Returns'];
+/* a board saved before Clerical existed gets it once; removed after that, it stays removed */
+const clericalIn = (areas, L) => L.clericalOk || areas.some(a => a.jobs) ? areas : areas.concat(DEFAULT_AREAS.filter(a => a.jobs));
+const usualOf = v => typeof v === 'string' ? { area: v, job: '' } : (v || {});
 const STALE_DAYS = 30;
 
 /* The targets, best guesses from Jan-Dec 2026 (Sep-Dec in brackets), set
@@ -352,18 +359,29 @@ class Receiving {
   laborView(now){
     const L = this.data.labor || {};
     const today = model.dayKey(new Date(now || Date.now()));
-    const areas = L.areas && L.areas.length ? L.areas : DEFAULT_AREAS;
+    const areas = clericalIn(L.areas && L.areas.length ? L.areas : DEFAULT_AREAS, L);
+    const jobs = L.jobs || DEFAULT_JOBS;
     const people = (L.people || []).map(p => {
       const a = (L.assign || {})[p.id];
       const on = !!(a && a.day === today && areas.some(x => x.id === a.area));
-      return { id: p.id, name: p.name, sap: p.sap || '', shift: p.shift || '', role: p.role || '', area: on ? a.area : '', since: on ? a.at : null, by: on ? a.by || '' : '' };
+      return { id: p.id, name: p.name, sap: p.sap || '', shift: p.shift || '', role: p.role || '', area: on ? a.area : '', job: on ? a.job || '' : '', since: on ? a.at : null, by: on ? a.by || '' : '' };
     }).sort((x, y) => x.name.localeCompare(y.name));
-    return { areas, people };
+    /* each shift's usual crew: who goes where, saved once and put back on
+       with one tap at the start of the shift */
+    const usual = {};
+    Object.keys(L.usual || {}).forEach(sh => {
+      const u = L.usual[sh], ids = new Set(people.map(p => p.id));
+      const n = Object.keys(u.map || {}).filter(id => ids.has(id) && areas.some(a => a.id === usualOf(u.map[id]).area)).length;
+      usual[sh] = { n, at: u.at, by: u.by || '' };
+    });
+    return { areas, people, usual, jobs };
   }
   labor(op, v, by){
     const L = this.data.labor = this.data.labor || {};
     L.people = L.people || []; L.assign = L.assign || {};
     if(!L.areas || !L.areas.length) L.areas = DEFAULT_AREAS.map(a => Object.assign({}, a));
+    if(!L.jobs) L.jobs = DEFAULT_JOBS.slice();
+    if(!L.clericalOk){ L.areas = clericalIn(L.areas, L).map(a => Object.assign({}, a)); L.clericalOk = true; }
     const now = Date.now(), newId = () => crypto.randomBytes(4).toString('hex');
     const name = s(v.name).replace(/\s+/g, ' ').slice(0, 40);
     if(op === 'addPerson'){
@@ -379,7 +397,7 @@ class Receiving {
       if(!name) throw new Error('type a name for the area');
       if(L.areas.length >= 12) throw new Error('twelve areas is the most');
       if(L.areas.some(a => a.name.toLowerCase() === name.toLowerCase())) throw new Error('there is already an area called ' + name);
-      L.areas.push({ id: newId(), name });
+      L.areas.push(v.jobs ? { id: newId(), name, jobs: true } : { id: newId(), name });
     }else if(op === 'removeArea'){
       const id = s(v.id);
       if(!L.areas.some(a => a.id === id)) throw new Error('no such area');
@@ -389,8 +407,38 @@ class Receiving {
       const id = s(v.id), area = s(v.area);
       if(!L.people.some(p => p.id === id)) throw new Error('that person is not on the list');
       if(area && !L.areas.some(a => a.id === area)) throw new Error('no such area');
+      const ar = L.areas.find(a => a.id === area), job = ar && ar.jobs ? s(v.job).replace(/\s+/g, ' ').slice(0, 30) : '';
+      if(ar && ar.jobs && !job) throw new Error('say which job');
+      if(job && !L.jobs.some(j => j.toLowerCase() === job.toLowerCase())) L.jobs = L.jobs.concat(job).slice(-20);
       if(!area) delete L.assign[id];
-      else L.assign[id] = { area, day: model.dayKey(new Date(now)), at: now, by: s(by) };
+      else L.assign[id] = { area, job, day: model.dayKey(new Date(now)), at: now, by: s(by) };
+    }else if(op === 'removeJob'){
+      L.jobs = L.jobs.filter(j => j !== s(v.job));
+    }else if(op === 'saveUsual'){
+      /* what the board shows now, for the people on that shift, becomes its usual */
+      const sh = s(v.shift).slice(0, 20); if(!sh) throw new Error('pick a shift first');
+      const today = model.dayKey(new Date(now)), map = {};
+      L.people.filter(p => sh === 'all' || p.shift === sh).forEach(p => {
+        const a = L.assign[p.id]; if(a && a.day === today && L.areas.some(x => x.id === a.area)) map[p.id] = a.job ? { area: a.area, job: a.job } : a.area;
+      });
+      if(!Object.keys(map).length) throw new Error('nobody on ' + (sh === 'all' ? 'the board' : sh + ' shift') + ' has a job yet; put them where they usually go first');
+      L.usual = L.usual || {}; L.usual[sh] = { map, at: now, by: s(by) };
+    }else if(op === 'useUsual'){
+      /* puts that shift's usual crew on for today; anyone already moved today stays where they are */
+      const sh = s(v.shift), u = (L.usual || {})[sh];
+      if(!u) throw new Error('no usual crew saved for ' + sh + ' shift');
+      const today = model.dayKey(new Date(now));
+      let n = 0;
+      Object.keys(u.map).forEach(id => {
+        const m = usualOf(u.map[id]);
+        if(!L.people.some(p => p.id === id) || !L.areas.some(a => a.id === m.area)) return;
+        const cur = L.assign[id]; if(cur && cur.day === today) return;
+        L.assign[id] = { area: m.area, job: m.job || '', day: today, at: now, by: s(by) }; n++;
+      });
+      this.save();
+      return { labor: this.laborView(now), placed: n };
+    }else if(op === 'forgetUsual'){
+      if(L.usual) delete L.usual[s(v.shift)];
     }else throw new Error('unknown change');
     this.save();
     return { labor: this.laborView(now) };
