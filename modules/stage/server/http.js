@@ -58,6 +58,10 @@ class Api {
     return out;
   }
   viewers(){ return this.clients.size; }
+  receiving(){
+    if(!this._rcv){ const { Receiving } = require('./receiving'); this._rcv = new Receiving(path.join(this.app.cfg.dataDir, 'receiving'), this.app.log); }
+    return this._rcv;
+  }
 
   /* Push to every open event stream. */
   broadcast(event, data){
@@ -236,7 +240,7 @@ class Api {
     /* The cloud copy cannot change anything: it mirrors the host. The two
        exceptions are the ways in - signing in and unlocking the wall panel
        both post, and neither changes any data the host owns. */
-    if(this.app.cloudMode && (m === 'POST' || m === 'PUT' || m === 'DELETE') && p !== '/login' && p !== '/quad/unlock' && p !== '/quad/lock' && p !== '/api/command'){
+    if(this.app.cloudMode && (m === 'POST' || m === 'PUT' || m === 'DELETE') && p !== '/login' && p !== '/quad/unlock' && p !== '/quad/lock' && p !== '/api/command' && p.indexOf('/api/receiving/') !== 0){
       return this.json(res, { error: 'This is the cloud copy. Settings, pulls and the report folder are managed on the host PC.' }, 403);
     }
     if(m === 'OPTIONS'){ res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE', 'Access-Control-Allow-Headers': 'Content-Type' }); res.end(); return; }
@@ -434,6 +438,42 @@ class Api {
           areaMap: (st.wtAreaMap || '').trim() || board.DEFAULT_WT_AREAS, targets: st.replen || null });
         return this.json(res, Object.assign(out, { available: true }, r));
       }catch(e){ return this.json(res, Object.assign(out, { available: false, reason: e.message })); }
+    }
+    /* ---- receiving (14 Dec 2026) ----
+       Trucks, doors and dock-to-stock. Its data is its own, kept on whichever
+       copy serves it: the receivers tap on the cloud copy, so these are the
+       one set of writes the cloud copy takes (it mirrors the host for
+       everything else). Not tied into SAP yet: the trucks come from the
+       truck schedule workbook and from taps on the page. */
+    if(p === '/receiving' || p === '/receiving.html') return this.file(res, path.join(WEB, 'receiving.html'));
+    if(p === '/api/receiving' || p.indexOf('/api/receiving/') === 0){
+      const R = this.receiving();
+      const by = String(req.headers['x-rcv-by'] || '').slice(0, 40);
+      if(p === '/api/receiving' && m === 'GET'){
+        const st = this.app.settings.get() || {};
+        const out = R.build({ day: u.query.day, kpiDays: u.query.kpiDays });
+        try{ out.putawaySap = require('./receiving').putawayToday(this.app.ingest.fullRows('wh'), model.dayKey(new Date(board.refNow(st)))); }catch(e){ out.putawaySap = null; }
+        return this.json(res, out);
+      }
+      if(m !== 'POST') return this.json(res, { error: 'POST only' }, 405);
+      try{
+        if(p === '/api/receiving/import'){
+          const buf = await readBody(req, 30 * 1024 * 1024);
+          const xl = require('./xlsx');
+          if(!xl.isXlsx(buf)) return this.json(res, { error: 'that is not an .xlsx workbook' }, 400);
+          const r = R.importSheets(xl.sheetsFromXlsx(buf), String(req.headers['x-file-name'] || 'workbook').slice(0, 120), by);
+          this.broadcast('receiving', { v: R.version });
+          return this.json(res, { ok: true, import: r });
+        }
+        const v = parseJson(await readBody(req, 256 * 1024)) || {};
+        let r;
+        if(p === '/api/receiving/truck') r = R.upsert(v, by);
+        else if(p === '/api/receiving/step') r = R.step(String(v.id || ''), String(v.step || ''), { undo: !!v.undo, door: v.door, at: v.at, by });
+        else if(p === '/api/receiving/doors') r = R.setDoors(v.doors);
+        else return this.json(res, { error: 'no such route' }, 404);
+        this.broadcast('receiving', { v: R.version });
+        return this.json(res, Object.assign({ ok: true }, r));
+      }catch(e){ return this.json(res, { error: e.message }, 400); }
     }
     if(p === '/ops' || p === '/ops.html') return this.file(res, path.join(WEB, 'ops.html'));
     if(p === '/api/board') return this.json(res, board.build(this.app));

@@ -139,6 +139,14 @@
       { sel: '#toc', title: 'Contents', text: 'Jump to a section.' },
       { sel: '#printBtn', title: 'Print', text: 'Prints the document on its own, without the bar.' }
     ],
+    receiving: [
+      { sel: '#tiles', title: 'The targets', text: 'Five numbers against their targets: air and live loads put away by the next day, drop containers received within a day, arrival to put away within 2 days, trucks on their appointment day, and trailers waiting more than 2 days right now. Switch the window above them between 7 days and a year.' },
+      { sel: '#doorCard', title: 'The doors', text: 'A row for each of the 9 doors across the day, and a row for trucks that have no door yet. Each block is a truck: its colour and its word say where it is. Tap one to work it.' },
+      { sel: '#listCard', title: "The day's trucks", text: 'Every truck booked for the day, with the next step on a button: check in, send to a door, start unloading, received, put away. Each tap saves the time and your name.' },
+      { sel: '#yardCard', title: 'In the yard', text: 'Trailers checked in and not received yet, the longest wait first. More than 2 days turns red.' },
+      { sel: '#putCard', title: 'Waiting for put away', text: 'Loads received and not put away yet.' },
+      { sel: '#addBtn', title: 'Add a truck', text: 'Book a new appointment: day, time, carrier, where it ships from, the trailer or container number.' }
+    ],
     replen: [
       { sel: '#tiles', title: 'Replenishment today', text: 'Replens done and still open today, read from the same warehouse task export as the picks.' },
       { sel: '#stdCard', title: 'Against standard', text: 'The crew against the floor rates: 12 replens an hour into the flow and static racks, 8 an hour into P007, and the two together.' },

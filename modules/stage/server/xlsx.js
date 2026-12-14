@@ -147,6 +147,33 @@ function rowsFromXlsx(buf){
   return parseSheet(sheet.toString('utf8'), shared);
 }
 
+/* Every sheet, in the workbook's own order, with its tab name. The truck
+   schedule keeps a sheet a month, so the first sheet alone is January. */
+function sheetsFromXlsx(buf){
+  const zip = readZipEntries(buf);
+  const ss = zip.read('xl/sharedStrings.xml');
+  const shared = parseSharedStrings(ss ? ss.toString('utf8') : '');
+  const out = [];
+  let wb = '', rels = '';
+  try{ wb = zip.read('xl/workbook.xml').toString('utf8'); rels = zip.read('xl/_rels/workbook.xml.rels').toString('utf8'); }catch(e){}
+  const sheetRe = /<sheet\b([^>]*)\/?>/g;
+  let m;
+  while((m = sheetRe.exec(wb))){
+    const name = decodeXml((/\bname="([^"]*)"/.exec(m[1]) || [])[1] || '');
+    const rid = (/\br:id="([^"]+)"/.exec(m[1]) || [])[1];
+    if(!rid) continue;
+    const rr = new RegExp('<Relationship\\b[^>]*\\bId="' + rid + '"[^>]*\\bTarget="([^"]+)"').exec(rels)
+            || new RegExp('<Relationship\\b[^>]*\\bTarget="([^"]+)"[^>]*\\bId="' + rid + '"').exec(rels);
+    if(!rr) continue;
+    let t = rr[1].replace(/^\//, '');
+    if(!/^xl\//.test(t)) t = 'xl/' + t;
+    const x = zip.read(t);
+    if(x) out.push({ name, rows: parseSheet(x.toString('utf8'), shared) });
+  }
+  if(!out.length) out.push({ name: 'Sheet1', rows: rowsFromXlsx(buf) });
+  return out;
+}
+
 function rowsFromText(text){
   const lines = text.replace(/\r\n?/g, '\n').split('\n').filter(l => l.length);
   if(!lines.length) return [];
@@ -175,4 +202,4 @@ function rowsFromBuffer(buf, name){
   return rowsFromText(buf.toString('utf8'));
 }
 
-module.exports = { rowsFromBuffer, rowsFromXlsx, rowsFromText, isXlsx };
+module.exports = { rowsFromBuffer, rowsFromXlsx, rowsFromText, isXlsx, sheetsFromXlsx };

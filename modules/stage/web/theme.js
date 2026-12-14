@@ -42,6 +42,7 @@
       ['/tv', 'Floor TV', 'tv', 'every lane, what to clear next, what is stuck'],
       ['/ops', 'Ops view', 'ops', 'pace against goal, cleared per hour, stuck orders'],
       ['/board', 'Classic board', 'board', 'the old board, kept as it was'],
+      ['/receiving', 'Receiving', 'receiving', 'inbound trucks, the 9 doors, the yard and dock to stock'],
       ['/summary', 'Summary', 'summary', 'three numbers, pick against pack, and a live view of each side'],
       ['/quad', 'Wall panel', 'quad', 'four views on one screen', 'host'] ] },
     { label: 'Review data', items: [
