@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Arden DC - Gate</title>
+<title>Gate - Hubbell Arden Ops</title>
 <style>
   /* The guard station screen (14 Dec 2026). Left open on the PC at the gate.
      Top: the drivers to send to a door, in type big enough to read across
@@ -141,7 +141,7 @@ function paint(){
   calls.forEach(c => seen.add(c.id));
   if(fresh && !first && soundOn) ding();
   first = false;
-  document.title = (calls.length ? '(' + calls.length + ') ' : '') + 'Arden DC - Gate';
+  document.title = (calls.length ? '(' + calls.length + ') ' : '') + 'Gate - Hubbell Arden Ops';
   $('calls').innerHTML = calls.length ? calls.map(c => '<div class="call"><div><div class="trl">' + (esc(c.ref) || '(no trailer number)') + '</div><div class="who">' + esc(c.carrier) + ' &middot; sent ' + mins(c.at) + (c.by ? ' by ' + esc(c.by) : '') + '</div></div>' +
       '<div class="door"><small>DOOR</small><b>' + esc(String(c.door).replace(/^Door\s*/i, '')) + '</b></div><button class="go big" data-ack="' + c.id + '">Driver told</button></div>').join('')
     : '<div class="none">No drivers waiting for a door. When receiving sends a trailer to a door it shows here' + (soundOn ? ' with a chime.' : '. Turn the chime on at the top right.') + '</div>';

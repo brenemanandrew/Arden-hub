@@ -17,7 +17,7 @@
    menu in the bar to hold open while the step is up. */
 (function(){
   const BAR = [
-    { title: 'Welcome to the Arden DC Dashboard',
+    { title: 'Welcome to the Hubbell Arden Ops Dashboard',
       text: 'This short tour shows you around. Each page explains itself once, the first time you open it. Use Next and Back, or the arrow keys; Esc closes it.' },
     { sel: '#homeBtn', title: 'Home',
       text: 'One screen for the whole building: shipped, picked, staged, replenishment, every lane, and pick against pack hour by hour.' },
