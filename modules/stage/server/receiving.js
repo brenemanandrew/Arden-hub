@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const model = require('./model');
+const { SapInbound } = require('./inbound');
 
 const DAY = 86400000;
 const STEPS = ['arrived', 'door', 'unload', 'received', 'putaway'];
@@ -170,7 +171,34 @@ class Receiving {
     try{ fs.mkdirSync(dir, { recursive: true }); }catch(e){}
     try{ const t = fs.readFileSync(this.file, 'utf8'); this.data = Object.assign(this.data, JSON.parse(t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t)); }catch(e){}
     if(!Array.isArray(this.data.doors) || !this.data.doors.length) this.data.doors = Array.from({ length: DOORS }, (x, i) => 'Door ' + (i + 1));
+    this.sapFile = path.join(dir, 'sap.json');
+    let sd = null;
+    try{ sd = JSON.parse(fs.readFileSync(this.sapFile, 'utf8')); }catch(e){}
+    this.sap = new SapInbound(sd);
     this.version = 0;
+  }
+  /* a workbook that is a SAP export (PRDI deliveries or item lines), or
+     null when it is not one and should go to importSheets */
+  importSap(sheets, name, by){
+    const rec = this.sap.importSheets(sheets, name, by);
+    if(!rec) return null;
+    const tmp = this.sapFile + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(this.sap.d));
+    fs.renameSync(tmp, this.sapFile);
+    this.version++;
+    this.log('[receiving] SAP ' + rec.kind.join(' + ') + ' from ' + rec.name);
+    return rec;
+  }
+  /* the SAP deliveries a truck links to, by its trailer/reference */
+  sapFor(t, now){
+    return this.sap.forRef(t.ref).slice(0, 30).map(d => this.sap.brief(d, now));
+  }
+  sapDelivery(doc, now){
+    const d = this.sap.d.deliveries.find(x => x.doc === String(doc));
+    if(!d) return null;
+    const trucks = this.data.trucks.filter(t => this.sap.forRef(t.ref).indexOf(d) >= 0).map(t => ({ id: t.id, ref: t.ref, carrier: t.carrier, apptAt: t.apptAt }));
+    return Object.assign(this.sap.brief(d, now), { sapDoor: d.sapDoor, gr: d.gr, pa: d.pa, unload: d.unload, transit: d.transit, changed: d.changed,
+      items: this.sap.detail(d.doc), trucks });
   }
   save(){
     const tmp = this.file + '.tmp';
@@ -297,6 +325,7 @@ class Receiving {
       sheetStatus: t.sheetStatus || '', src: t.src, stage: st, late: isLate(t, now),
       /* how long it has sat in its current state, in calendar days */
       waitDays: since && st !== 'done' ? calDays(since.at, now) : null,
+      sap: this.sapFor(t, now),
       ev, log: (t.log || []).slice(-12)
     };
   }
@@ -382,8 +411,17 @@ class Receiving {
       imports: (this.data.imports || []).slice(0, 3), total: all.length,
       unclosed: all.filter(t => stageOf(t, now) === 'unclosed').length,
       carriers: Array.from(new Set(all.map(t => t.carrier).filter(Boolean))).sort(),
-      places: Array.from(new Set(all.map(t => t.from).filter(Boolean))).sort()
+      places: Array.from(new Set(all.map(t => t.from).filter(Boolean))).sort(),
+      sap: this.sapSummary(now)
     };
+  }
+  sapSummary(now){
+    /* which truck each linked delivery belongs to, newest appointment first */
+    const byDoc = new Map();
+    for(const t of this.data.trucks.slice().sort((a, b) => b.apptAt - a.apptAt)){
+      for(const d of this.sap.forRef(t.ref)) if(!byDoc.has(d.doc)) byDoc.set(d.doc, { id: t.id, ref: t.ref, carrier: t.carrier || '', apptAt: t.apptAt });
+    }
+    return this.sap.summary(now, d => byDoc.get(d.doc) || null);
   }
 }
 

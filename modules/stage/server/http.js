@@ -443,8 +443,9 @@ class Api {
        Trucks, doors and dock-to-stock. Its data is its own, kept on whichever
        copy serves it: the receivers tap on the cloud copy, so these are the
        one set of writes the cloud copy takes (it mirrors the host for
-       everything else). Not tied into SAP yet: the trucks come from the
-       truck schedule workbook and from taps on the page. */
+       everything else). The trucks come from the truck schedule workbook
+       and from taps on the page; SAP inbound deliveries come from PRDI and
+       MON exports imported on the page (read only, nothing posts to SAP). */
     if(p === '/receiving' || p === '/receiving.html') return this.file(res, path.join(WEB, 'receiving.html'));
     if(p === '/api/receiving' || p.indexOf('/api/receiving/') === 0){
       const R = this.receiving();
@@ -455,15 +456,22 @@ class Api {
         try{ out.putawaySap = require('./receiving').putawayToday(this.app.ingest.fullRows('wh'), model.dayKey(new Date(board.refNow(st)))); }catch(e){ out.putawaySap = null; }
         return this.json(res, out);
       }
+      if(p === '/api/receiving/delivery' && m === 'GET'){
+        const d = R.sapDelivery(String(u.query.doc || ''), Date.now());
+        return d ? this.json(res, d) : this.json(res, { error: 'no such delivery' }, 404);
+      }
       if(m !== 'POST') return this.json(res, { error: 'POST only' }, 405);
       try{
         if(p === '/api/receiving/import'){
           const buf = await readBody(req, 30 * 1024 * 1024);
           const xl = require('./xlsx');
           if(!xl.isXlsx(buf)) return this.json(res, { error: 'that is not an .xlsx workbook' }, 400);
-          const r = R.importSheets(xl.sheetsFromXlsx(buf), String(req.headers['x-file-name'] || 'workbook').slice(0, 120), by);
+          const sheets = xl.sheetsFromXlsx(buf), name = String(req.headers['x-file-name'] || 'workbook').slice(0, 120);
+          /* a SAP export (PRDI deliveries, MON item lines) or the truck schedule */
+          const sap = R.importSap(sheets, name, by);
+          const r = sap || R.importSheets(sheets, name, by);
           this.broadcast('receiving', { v: R.version });
-          return this.json(res, { ok: true, import: r });
+          return this.json(res, { ok: true, import: r, sap: !!sap });
         }
         const v = parseJson(await readBody(req, 256 * 1024)) || {};
         let r;

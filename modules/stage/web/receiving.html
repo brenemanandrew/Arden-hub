@@ -107,6 +107,11 @@
   .drawer{ overflow-x:hidden; position:fixed; top:0; right:0; bottom:0; width:min(520px, 100vw); background:var(--surface); z-index:51; box-shadow:-8px 0 30px rgba(0,0,0,.25);
            transform:translateX(105%); transition:transform .18s ease-out; overflow-y:auto; padding:16px 18px 30px; }
   .drawer.open{ transform:none; }
+  .ktiles.intiles{ grid-template-columns:repeat(4, minmax(0,1fr)); margin:0 0 10px; }
+  .intiles .tile.in{ text-align:left; font:inherit; color:inherit; cursor:pointer; }
+  .intiles .tile.in.on{ outline:2px solid var(--blue); outline-offset:-2px; }
+  @media (max-width:700px){ .ktiles.intiles{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
+  .tw{ overflow-x:auto; }
   .drawer h3{ font-size:20px; margin:0 0 2px; display:flex; gap:10px; align-items:center; }
   .drawer .x{ margin-left:auto; }
   .facts{ display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:14px; margin:12px 0; }
@@ -171,6 +176,10 @@
     </div>
   </div>
 
+  <div class="card" id="inCard"><h2>Open in SAP <span id="inSub">inbound deliveries from the PRDI export</span></h2>
+    <div id="inbound"></div>
+  </div>
+
   <div class="grid">
     <div>
       <div class="card mchart"><h2>Put away within 2 days of arriving <span>by month, against the 75% target</span></h2><div id="months"></div></div>
@@ -179,9 +188,11 @@
       <div class="card"><h2>By carrier <span id="carSub"></span></h2><div id="carriers"></div></div>
     </div>
   </div>
-  <div class="card"><h2>Truck schedule workbook <span>bring the receiving spreadsheet in, any time</span></h2>
+  <div class="card" id="impCard"><h2>Bring data in <span>the truck schedule, or a SAP export, any time</span></h2>
     <div class="note" id="impNote"></div>
-    <div class="top" style="margin:10px 0 0"><input type="file" id="impFile" accept=".xlsx" style="display:none"><button class="btn" id="impBtn">Import the truck schedule (.xlsx)</button><span class="note" id="impMsg"></span></div>
+    <div class="note" id="impSap" style="margin-top:6px"></div>
+    <div class="top" style="margin:10px 0 0"><input type="file" id="impFile" accept=".xlsx" style="display:none"><button class="btn" id="impBtn">Import a workbook (.xlsx)</button><span class="note" id="impMsg"></span></div>
+    <div class="note" style="margin-top:8px">Takes any of three: the truck schedule workbook; the <b>/SCWM/PRDI</b> delivery list (Export &rarr; Spreadsheet); or the <b>/SCWM/MON</b> Inbound Delivery Item list. It works out which one it is. SAP exports replace the last one; nothing is sent to SAP.</div>
   </div>
 </main>
 
@@ -246,7 +257,7 @@ function paint(){
   const isToday = DAYK === D.today;
   $('dayTitle').textContent = isToday ? 'Receiving today' : 'Receiving ' + dayName(day0(DAYK));
   $('todayBtn').classList.toggle('on', isToday);
-  attention(); tiles(); timeline(); list(); week(); yard(); put(); sap(); months(); carriers(); imports();
+  attention(); tiles(); timeline(); list(); week(); yard(); put(); sap(); inbound(); months(); carriers(); imports();
 }
 
 /* ---- what needs somebody ---- */
@@ -379,6 +390,66 @@ function sap(){
       top.map(p => '<tr><td><b>' + esc(p.name) + '</b></td><td class="n">' + p.n + '</td><td class="n">' + (p.first != null ? clock(day0(D.today) + p.first * 3600000) + ' - ' + clock(day0(D.today) + p.last * 3600000) : '') + '</td></tr>').join('') + '</tbody></table>' : '<div class="empty">No put away confirmed today yet.</div>');
 }
 
+/* ---- open inbound deliveries in SAP (PRDI + MON exports) ---- */
+const SST = { transit: 'scheduled', yard: 'yard', receiving: 'unloading', putaway: 'received', done: 'done' };
+const sapChip = d => '<span class="chip ' + SST[d.state] + '"><i></i>' + esc(d.stateLabel) + '</span>';
+let INF = 'all';
+function inbound(){
+  const S = D.sap;
+  if(!S){ $('inbound').innerHTML = '<div class="empty">No SAP export brought in yet. Export the PRDI delivery list to a spreadsheet and import it below.</div>'; $('inSub').textContent = 'inbound deliveries from the PRDI export'; return; }
+  const v = S.vendor, a = S.asOf || {};
+  $('inSub').textContent = 'vendor and container freight, as of ' + (a.deliveries ? dayName(a.deliveries) + ' ' + clock(a.deliveries) : '?') + (a.items ? '' : ' (no item lines yet)');
+  const tile = (k, lab, n, sub) => '<button class="tile in' + (INF === k ? ' on' : '') + '" data-f="' + k + '"><div class="lab">' + lab + '</div><div class="val">' + n + '</div><div class="sub"><span>' + sub + '</span></div></button>';
+  const lines = n => S.hasLines ? n + ' open line' + (n === 1 ? '' : 's') : '';
+  const list = S.list.filter(d => INF === 'all' || d.state === INF || (INF === 'yard' && d.state === 'receiving'));
+  const shown = list.slice(0, 60);
+  $('inbound').innerHTML = '<div class="ktiles intiles">' +
+      tile('all', 'Open deliveries', v.open, lines(v.openLines) || 'not put away yet') +
+      tile('transit', 'In transit', v.transit, 'not received yet') +
+      tile('yard', 'In the yard / receiving', v.yard + v.receiving, lines(v.yardLines) || 'registered, not received') +
+      tile('putaway', 'Received, not put away', v.putaway, lines(v.putawayLines) || 'goods receipt done') +
+    '</div>' +
+    '<div class="note" style="margin:-4px 0 8px">Plus ' + S.production.open + ' production receipt' + (S.production.open === 1 ? '' : 's') + ' from the plant still open (SAP door DOR2), not counted here.</div>' +
+    (shown.length ? '<div class="tw"><table class="r"><thead><tr><th>ASN</th><th>Where it is</th><th class="n">Age</th>' + (S.hasLines ? '<th class="n">Lines open</th>' : '') + '<th class="hide-sm">Truck</th></tr></thead><tbody>' +
+      shown.map(d => '<tr class="pick" data-doc="' + esc(d.doc) + '"><td class="ref"><b>' + esc(d.asn || d.doc) + '</b><br><small class="note">delivery ' + esc(d.doc) + '</small></td><td>' + sapChip(d) + '</td>' +
+        '<td class="n"><span class="age ' + (d.state === 'transit' ? '' : ageCls(d.ageDays)) + '">' + ageTxt(d.ageDays) + '</span></td>' +
+        (S.hasLines ? '<td class="n">' + (d.openLines == null ? '&ndash;' : d.openLines + (d.lines !== d.openLines ? ' <small class="note">of ' + d.lines + '</small>' : '')) + '</td>' : '') +
+        '<td class="hide-sm">' + (d.truck ? esc(d.truck.carrier) + ' <span class="ref">' + esc(d.truck.ref) + '</span>' : '<small class="note">&ndash;</small>') + '</td></tr>').join('') +
+      '</tbody></table></div>' + (list.length > shown.length ? '<div class="note">Showing the first ' + shown.length + ' of ' + list.length + ', the ones furthest along and oldest first.</div>' : '')
+    : '<div class="empty">Nothing open here.</div>') +
+    '<div class="note" style="margin-top:6px">Age counts from when SAP created the delivery (usually when the ASN came in), so a delivery in transit can be weeks old before the truck shows up. A truck is linked when its trailer or container number is in the ASN; most HAL containers carry it, most Vega and Seaport ones do not.</div>';
+  $('inbound').querySelectorAll('button[data-f]').forEach(b => b.onclick = () => { INF = b.dataset.f; inbound(); });
+  $('inbound').querySelectorAll('tr[data-doc]').forEach(tr => tr.onclick = () => openDelivery(tr.dataset.doc));
+}
+async function openDelivery(doc){
+  const dr = $('drawer');
+  OPEN = null;
+  dr.innerHTML = '<h3>Delivery ' + esc(doc) + '<button class="btn sm quiet x" id="xBtn">Close</button></h3><div class="note">Loading...</div>';
+  $('xBtn').onclick = closeTruck;
+  dr.classList.add('open'); $('scrim').classList.add('open'); dr.setAttribute('aria-hidden', 'false'); dr.scrollTop = 0;
+  let d;
+  try{ const r = await fetch('/api/receiving/delivery?doc=' + encodeURIComponent(doc), { cache: 'no-store' }); d = await r.json(); if(d.error) throw new Error(d.error); }
+  catch(e){ dr.innerHTML = '<h3>Delivery ' + esc(doc) + '<button class="btn sm quiet x" id="xBtn">Close</button></h3><div class="empty">' + esc(e.message) + '</div>'; $('xBtn').onclick = closeTruck; return; }
+  const items = d.items || [];
+  dr.innerHTML = '<h3>' + esc(d.asn || 'Delivery ' + d.doc) + ' ' + sapChip(d) + '<button class="btn sm quiet x" id="xBtn">Close</button></h3>' +
+    '<div class="note">From SAP, read only' + (d.created ? ' &middot; created ' + dayName(d.created) + ' ' + clock(d.created) : '') + '</div>' +
+    '<dl class="facts"><dt>Delivery</dt><dd class="ref">' + esc(d.doc) + '</dd><dt>Goods receipt</dt><dd>' + (esc(d.gr) || '&ndash;') + '</dd><dt>Unloading</dt><dd>' + (esc(d.unload) || '&ndash;') + '</dd>' +
+      '<dt>Put away</dt><dd>' + (esc(d.pa) || '&ndash;') + '</dd><dt>Yard</dt><dd>' + (esc(d.transit) || '&ndash;') + '</dd><dt>SAP door</dt><dd>' + (esc(d.sapDoor) || '&ndash;') + '</dd>' +
+      (d.trucks.length ? '<dt>Truck</dt><dd>' + d.trucks.map(t => '<a href="#" data-truck="' + t.id + '">' + esc(t.carrier) + ' ' + esc(t.ref) + ', ' + dayName(t.apptAt) + '</a>').join('<br>') + '</dd>' : '') + '</dl>' +
+    (items.length ? '<h4 style="margin:14px 0 6px">Lines (' + d.lines + ')' + (d.openLines ? ', ' + d.openLines + ' not put away' : '') + '</h4><div class="tw"><table class="r"><thead><tr><th>Product</th><th class="n">Qty</th><th>Put away</th></tr></thead><tbody>' +
+      items.map(i => '<tr><td><b class="ref">' + esc(i.product) + '</b><br><small class="note">' + esc(i.desc) + '</small></td><td class="n">' + (+i.qty).toLocaleString() + ' ' + esc(i.uom) + '</td><td>' + (/^completed$/i.test(i.pa) ? 'Done' : esc(i.pa || i.gr)) + '</td></tr>').join('') +
+      '</tbody></table></div>' + (d.lines > items.length ? '<div class="note">The first ' + items.length + ' of ' + d.lines + ' lines.</div>' : '')
+    : '<div class="note" style="margin-top:10px">' + (D.sap && D.sap.hasLines ? 'No lines for this delivery in the item export.' : 'Import the /SCWM/MON item list to see what is on it.') + '</div>');
+  $('xBtn').onclick = closeTruck;
+  dr.querySelectorAll('a[data-truck]').forEach(a => a.onclick = async e => {
+    e.preventDefault();
+    const id = a.dataset.truck;
+    let t = findTruck(id);
+    if(!t){ const d2 = D.sap.list.find(x => x.truck && x.truck.id === id); if(d2){ DAYK = keyOf(d2.truck.apptAt); await load(); t = findTruck(id); } }
+    if(t) openTruck(t); else toast('That truck is on ' + dayName(d.trucks[0].apptAt));
+  });
+}
+
 /* ---- month by month: one series, the target as a dashed line ---- */
 function months(){
   const m = D.monthly.filter(x => x.measured >= 5);
@@ -412,6 +483,8 @@ function carriers(){
 }
 
 function imports(){
+  const si = D.sap && D.sap.imports || [];
+  $('impSap').innerHTML = si.length ? 'SAP: ' + si.map(x => '<b>' + esc(x.name) + '</b> (' + x.kind.join(' + ') + '), ' + dayName(x.at) + ' ' + clock(x.at) + (x.by ? ' by ' + esc(x.by) : '')).join('; ') : 'No SAP export brought in yet.';
   const i = D.imports[0];
   $('impNote').innerHTML = (i ? 'Last brought in: <b>' + esc(i.name) + '</b>, ' + dayName(i.at) + ' ' + clock(i.at) + (i.by ? ' by ' + esc(i.by) : '') + ' (' + i.added + ' new, ' + i.updated + ' updated). ' : 'Nothing imported yet. ') +
     D.total + ' trucks on file. Importing again adds new rows and fills in dates, and never overwrites a step somebody tapped here.' +
@@ -423,7 +496,8 @@ $('impFile').onchange = async () => {
   $('impMsg').textContent = 'Reading ' + f.name + '...';
   try{
     const r = await post('/api/receiving/import', null, { headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': f.name }, body: f });
-    $('impMsg').textContent = r.import.added + ' new trucks, ' + r.import.updated + ' updated, from ' + r.import.sheets.length + ' sheets.';
+    $('impMsg').textContent = r.sap ? 'SAP ' + r.import.kind.join(' and ') + ': ' + [r.import.deliveries != null ? r.import.deliveries + ' deliveries' : '', r.import.lines != null ? r.import.lines + ' lines' : ''].filter(Boolean).join(', ') + '.'
+      : r.import.added + ' new trucks, ' + r.import.updated + ' updated, from ' + r.import.sheets.length + ' sheets.';
     await load();
   }catch(e){ $('impMsg').textContent = e.message; }
   $('impFile').value = '';
@@ -454,9 +528,11 @@ function openTruck(t, keepScroll){
       (t.po ? '<dt>PO</dt><dd>' + esc(t.po) + '</dd>' : '') + (t.pallets ? '<dt>Pallets</dt><dd>' + esc(t.pallets) + '</dd>' : '') + (t.sheetStatus ? '<dt>Workbook says</dt><dd>' + esc(t.sheetStatus) + '</dd>' : '') + '</dl>' +
     (t.notes ? '<div class="note" style="white-space:pre-wrap;margin-bottom:8px">' + esc(t.notes) + '</div>' : '') +
     '<div class="steps">' + steps + '</div>' +
+    (t.sap && t.sap.length ? '<h4 style="margin:14px 0 6px">In SAP</h4><table class="r"><tbody>' + t.sap.map(d => '<tr class="pick" data-doc="' + esc(d.doc) + '"><td class="ref"><b>' + esc(d.doc) + '</b><br><small class="note">' + esc(d.asn) + '</small></td><td>' + sapChip(d) + '</td><td class="n">' + (d.lines != null ? d.lines + ' line' + (d.lines === 1 ? '' : 's') : '') + '</td></tr>').join('') + '</tbody></table>' : '') +
     '<div class="top"><button class="btn" id="editBtn">Edit details</button></div>' +
     '<div class="log">' + t.log.slice().reverse().map(l => dayName(l.at) + ' ' + clock(l.at) + ' &middot; ' + esc(l.what) + (l.by ? ' &middot; ' + esc(l.by) : '')).join('<br>') + '</div>';
   dr.querySelectorAll('[data-step]').forEach(b => b.onclick = () => stepIt(t, b.dataset.step));
+  dr.querySelectorAll('tr[data-doc]').forEach(tr => tr.onclick = () => openDelivery(tr.dataset.doc));
   dr.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => { if(confirm('Take back "' + D.stepLabels[b.dataset.undo] + '" for this truck?')) stepIt(t, b.dataset.undo, { undo: true }); });
   dr.querySelectorAll('[data-door]').forEach(b => b.onclick = () => stepIt(t, 'door', { door: b.dataset.door }));
   $('xBtn').onclick = closeTruck;
