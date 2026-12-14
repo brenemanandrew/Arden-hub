@@ -273,11 +273,9 @@
   .jobbox .jobs .btn{ grid-column:1; text-align:left; font-weight:700; } .jobbox .jobs .btn.on{ border-color:#FFC000; box-shadow:inset 4px 0 0 #FFC000; }
   .jobbox .jobs .rmj{ grid-column:2; border:0; background:none; font-size:18px; color:var(--ink-2); cursor:pointer; }
   .jobbox #jobOther{ grid-column:1 / -1; }
-  .usual{ display:flex; flex-direction:column; gap:6px; margin:8px 0 0; }
-  .usual .btn.go{ background:#FFC000; border-color:#FFC000; color:#000; font-weight:800; }
-  .usual .uh{ font-size:12px; color:var(--muted, #777); line-height:1.35; }
-  .usual .uh a{ color:inherit; font-weight:700; }
-  body.tv .usual{ display:none; }
+  #crewUsual{ display:inline-flex; gap:6px; margin-right:6px; }
+  #crewUsual .btn.go{ background:#FFC000; border-color:#FFC000; color:#000; font-weight:800; }
+  body.tv #crewUsual{ display:none; }
   .shseg{ margin:2px 8px 4px; display:flex; } .shseg button{ flex:1; min-height:30px; padding:4px 6px; font-size:12px; }
   .area.pool .ab{ max-height:430px; overflow-y:auto; }
   body.tv .area.pool .ab{ max-height:250px; overflow:hidden; }
@@ -349,7 +347,7 @@
       </div>
     </section>
 
-    <section class="card" id="crewCard"><h2>Who's on what today <span id="crewSub"></span><span class="r"><button class="btn sm quiet" id="crewEdit">Edit the list</button></span></h2>
+    <section class="card" id="crewCard"><h2>Who's on what today <span id="crewSub"></span><span class="r"><span id="crewUsual"></span><button class="btn sm quiet" id="crewEdit">Edit the list</button></span></h2>
       <div class="crew" id="crew"></div>
     </section>
 
@@ -721,7 +719,6 @@ function crew(){
       (shifts.length > 1 ? '<div class="seg shseg">' + ['all'].concat(shifts).map(s => '<button data-sh="' + esc(s) + '" class="' + (s === CSHIFT ? 'on' : '') + '">' + (s === 'all' ? 'All' : esc(s)) + '</button>').join('') + '</div>' : '') +
       '<div class="ab">' +
       (free.map(chipP).join('') || '<div class="adrop">' + (L.people.length ? (CSHIFT === 'all' ? 'Everybody has a job.' : 'Everybody on ' + esc(CSHIFT) + ' shift has a job.') : 'Nobody on the list yet. Add your crew below.') + '</div>') + '</div>' +
-      usualBar(L) +
       '<button class="btn sm add" id="addPerson">+ Add a person</button>' +
       (CEDIT && seen.length ? '<div class="seen">Put away in SAP today but not on the list:<br>' + seen.map(n => '<button class="btn sm" data-seen="' + esc(n) + '">+ ' + esc(n) + '</button>').join('') + '</div>' : '') + '</div>' +
     '<div class="areas">' + L.areas.map((a, i) => { const ps = L.people.filter(p => p.area === a.id).sort((x, y) => (x.job || '').localeCompare(y.job || '') || x.name.localeCompare(y.name));
@@ -733,6 +730,7 @@ function crew(){
     : working + ' working, ' + free.length + ' available' + (CSHIFT && CSHIFT !== 'all' ? ' on ' + CSHIFT + ' shift' : '') + '. Drag a name onto a job, or tap the name and then the job.';
   $('crew').querySelectorAll('[data-sh]').forEach(b => b.onclick = e => { e.stopPropagation(); CSHIFT = b.dataset.sh; try{ localStorage.setItem('crew-shift', CSHIFT); }catch(err){} crew(); });
   $('crewEdit').textContent = CEDIT ? 'Done' : 'Edit the list';
+  $('crewUsual').innerHTML = usualBar(L);
   const shLab = CSHIFT === 'all' ? 'everybody' : CSHIFT + ' shift';
   if($('useUsual')) $('useUsual').onclick = () => crewOp({ op: 'useUsual', shift: CSHIFT }, 'Usual crew loaded');
   if($('saveUsual')) $('saveUsual').onclick = () => {
@@ -766,17 +764,12 @@ function crew(){
 $('crewEdit').onclick = () => { CEDIT = !CEDIT; crew(); };
 /* the shift's usual crew: save who goes where once, put it back each day */
 function usualBar(L){
-  if(!CSHIFT || !L.people.length) return '';
-  const u = (L.usual || {})[CSHIFT], lab = CSHIFT === 'all' ? 'everybody' : CSHIFT + ' shift';
-  const mine = L.people.filter(p => CSHIFT === 'all' || p.shift === CSHIFT), placed = mine.filter(p => p.area).length;
-  let h = '<div class="usual">';
-  if(u && u.n){
-    h += (placed === 0 ? '<button class="btn sm go" id="useUsual">Load the usual crew</button>'
-                       : '<button class="btn sm" id="useUsual" title="Anyone already placed stays put">Load the rest of the usual crew</button>');
-  }
-  h += '<span class="uh">' + (placed ? '<a href="#" id="saveUsual" onclick="return false">' + (u ? 'Update the usual crew' : 'Save as the usual crew') + '</a>' : '') +
-    (u && CEDIT ? ' &middot; <a href="#" id="forgetUsual" onclick="return false">Delete it</a>' : '') + '</span></div>';
-  return h;
+  if(!CSHIFT || CSHIFT === 'all' || !L.people.length) return '';
+  const u = (L.usual || {})[CSHIFT];
+  const placed = L.people.filter(p => p.shift === CSHIFT && p.area).length;
+  return (u && u.n ? '<button class="btn sm go" id="useUsual" title="Puts ' + esc(CSHIFT) + ' shift where they usually go. Anyone already placed stays put.">Load usual ' + esc(CSHIFT) + ' crew</button>' : '') +
+    (placed ? '<button class="btn sm" id="saveUsual" title="Remember where ' + esc(CSHIFT) + ' shift is right now">' + (u ? 'Update usual crew' : 'Save as usual crew') + '</button>' : '') +
+    (u && CEDIT ? '<button class="btn sm quiet" id="forgetUsual">Delete usual crew</button>' : '');
 }
 async function crewOp(body, msg){
   try{ const r = await post('/api/receiving/labor', body); D.labor = r.labor; CSEL = null; crew(); if(msg) toast(msg); }

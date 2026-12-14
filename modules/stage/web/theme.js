@@ -38,33 +38,33 @@
   };
   const NAV = [
     { label: 'Views', items: [
-      ['/', 'Front page', 'home', 'everything on one screen'],
-      ['/tv', 'Floor TV', 'tv', 'every lane, what to clear next, what is stuck'],
-      ['/ops', 'Ops view', 'ops', 'pace against goal, cleared per hour, stuck orders'],
-      ['/board', 'Classic board', 'board', 'the old board, kept as it was'],
-      ['/receiving', 'Receiving', 'receiving', 'inbound trucks, the 9 doors, the yard and dock to stock'],
-      ['/summary', 'Summary', 'summary', 'three numbers, pick against pack, and a live view of each side'],
-      ['/quad', 'Wall panel', 'quad', 'four views on one screen', 'host'] ] },
-    { label: 'Review data', items: [
-      ['/pickers', 'Picker performance', 'pickers', 'this shift, today, or a range, against standard'],
-      ['/packers', 'Packer performance', 'packers', 'lines per packer, lines an hour, work arriving at each bench'],
-      ['/replen', 'Replen report', 'replen', 'who is replenishing, how fast, against the standard'],
-      ['/people', 'People: pickers', 'people', 'every picker over a week, a month, a year'],
-      ['/packers/people', 'People: packers', 'packpeople', 'every packer over a week, a month, a year'],
-      ['/months', 'Months', 'months', 'the year a month at a time'],
-      ['/data', 'Get the data', 'data', 'exports, reports and live links, as files'] ] },
+      ['/', 'Front page', 'home', 'the big picture'],
+      ['/tv', 'Floor TV', 'tv', 'what to clear next, what\'s stuck'],
+      ['/ops', 'Ops view', 'ops', 'are we on pace?'],
+      ['/board', 'Classic board', 'board', 'the original board'],
+      ['/receiving', 'Receiving', 'receiving', 'trucks, doors, crew and put-away'],
+      ['/summary', 'Summary', 'summary', 'pick vs. pack at a glance'],
+      ['/quad', 'Wall panel', 'quad', 'four screens in one', 'host'] ] },
+    { label: 'Reports', items: [
+      ['/pickers', 'Picker performance', 'pickers', 'how pickers are doing'],
+      ['/packers', 'Packer performance', 'packers', 'how packers are doing'],
+      ['/replen', 'Replen report', 'replen', 'who\'s on replen and how fast'],
+      ['/people', 'Pickers over time', 'people', 'week, month, year'],
+      ['/packers/people', 'Packers over time', 'packpeople', 'week, month, year'],
+      ['/months', 'Months', 'months', 'month by month'],
+      ['/data', 'Downloads', 'data', 'exports and links for Excel'] ] },
     { label: '', items: [
-      ['/help', 'Help', 'help', 'what every number means, and what to do when something stops'],
-      ['/admin', 'Settings', 'admin', 'the pull, goals and standards, the host PC'] ] }
+      ['/help', 'Help', 'help', 'what the numbers mean'],
+      ['/admin', 'Settings', 'admin', 'goals, standards, SAP pull'] ] }
   ];
   function renderBar(bar){
     const d = bar.dataset, page = d.page || '';
     const tools = (d.tools || '').split(',').map(x => x.trim()).filter(Boolean);
     const pageTools = [];
-    if(tools.indexOf('reset') >= 0) pageTools.push('<button id="resetLayout" title="Put every module back where it started and bring docked ones back">Reset layout<small>every module back where it started</small></button>');
+    if(tools.indexOf('reset') >= 0) pageTools.push('<button id="resetLayout" title="Put every module back where it started and bring docked ones back">Reset layout<small>put everything back</small></button>');
     if(tools.indexOf('layout') >= 0) pageTools.push('<button id="layoutBtn">Layout: LINE</button>');
     if(tools.indexOf('mode') >= 0) pageTools.push('<button id="modeBtn">Showing: TOTE #</button>');
-    if('settings' in d) pageTools.push('<a href="#" id="openSettings">Settings for this screen<small>thresholds, goals, layout</small></a>');
+    if('settings' in d) pageTools.push('<a href="#" id="openSettings">Settings for this screen<small>goals and layout</small></a>');
     const menu = (pageTools.length ? '<div class="mh">This screen</div>' + pageTools.join('') + '<hr>' : '') +
       NAV.map(g => (g.label ? '<div class="mh">' + g.label + '</div>' : '') + g.items.map(i =>
         '<a href="' + i[0] + '"' + (i[2] === page ? ' class="on"' : '') + (i[4] === 'host' ? ' data-host-only' : '') + '>' + i[1] + '<small>' + i[3] + '</small></a>').join('')).join('<hr>');
