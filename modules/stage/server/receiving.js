@@ -307,6 +307,8 @@ class Receiving {
     const now = Date.now();
     if(o.undo){
       delete t.ev[step];
+      /* back off the door: the door is free again and any call to the gate is withdrawn */
+      if(step === 'door'){ t.door = ''; for(const c of this.data.calls || []) if(c.truck === t.id && !c.ack) c.ack = { at: now, by: s(o.by), withdrawn: true }; }
       t.log.push({ at: now, by: s(o.by), what: 'took back ' + STEP_LABEL[step] });
     } else {
       const at = o.at != null && isFinite(+o.at) ? Math.min(+o.at, now) : now;
@@ -317,12 +319,32 @@ class Receiving {
         if(d) t.door = d;
       }
       t.log.push({ at: now, by: s(o.by), what: STEP_LABEL[step] + (t.door && step === 'door' ? ' (' + t.door + ')' : '') });
+      /* sent to a door: the gate gets a call to tell the driver, until somebody there says the driver was told */
+      if(step === 'door' && t.door){
+        this.data.calls = (this.data.calls || []).filter(c => c.ack ? now - c.at < 2 * DAY : now - c.at < 7 * DAY);
+        for(const c of this.data.calls) if(c.truck === t.id && !c.ack) c.ack = { at: now, by: s(o.by), withdrawn: true };
+        this.data.calls.push({ id: crypto.randomBytes(5).toString('hex'), truck: t.id, ref: t.ref || '', carrier: t.carrier || '', door: t.door, at: now, by: s(o.by), ack: null });
+      }
     }
     if(t.log.length > 60) t.log = t.log.slice(-60);
     this.save();
     return { truck: this.view(t, now) };
   }
 
+  /* the gate says the driver was told where to go */
+  ackCall(id, by){
+    const c = (this.data.calls || []).find(x => x.id === s(id));
+    if(!c) throw new Error('no such call');
+    if(!c.ack){ c.ack = { at: Date.now(), by: s(by) }; this.save(); }
+    return { ok: true };
+  }
+  /* calls to the gate: those waiting, then the last few told today */
+  callsView(now){
+    const all = (this.data.calls || []).slice().sort((a, b) => b.at - a.at);
+    const open = all.filter(c => !c.ack).map(c => Object.assign({}, c, { mins: Math.floor((now - c.at) / 60000) }));
+    const told = all.filter(c => c.ack && !c.ack.withdrawn && calDays(c.at, now) === 0).slice(0, 8);
+    return { open, told };
+  }
   setDoors(names){
     const list = (names || []).map(s).filter(Boolean).slice(0, 40);
     if(!list.length) throw new Error('at least one door');
@@ -431,6 +453,7 @@ class Receiving {
       carriers: Array.from(new Set(all.map(t => t.carrier).filter(Boolean))).sort(),
       places: Array.from(new Set(all.map(t => t.from).filter(Boolean))).sort(),
       sap: this.sapSummary(now),
+      calls: this.callsView(now),
       dock: (this.sap.d.dock || []).length || this.sap.d.asOf.stock ? this.sap.dockView(now, this.data.dockNotes) : null
     };
   }

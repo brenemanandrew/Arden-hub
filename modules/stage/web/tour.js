@@ -140,6 +140,7 @@
       { sel: '#printBtn', title: 'Print', text: 'Prints the document on its own, without the bar.' }
     ],
     receiving: [
+      { sel: '#boardCard', title: 'The dock board', text: 'The flow left to right: due today, in the yard, at the doors, on the dock, to put away. Drag a trailer from the yard onto a door (or tap it, then tap the door); the gate screen tells the guard which door to send the driver to. Drag it back to the yard to take it off. TV mode shows only this, big.' },
       { sel: '#tiles', title: 'The targets', text: 'Five numbers against their targets: air and live loads put away by the next day, drop containers received within a day, arrival to put away within 2 days, trucks on their appointment day, and trailers waiting more than 2 days right now. Switch the window above them between 7 days and a year.' },
       { sel: '#doorCard', title: 'The doors', text: 'A row for each of the 9 doors across the day, and a row for trucks that have no door yet. Each block is a truck: its colour and its word say where it is. Tap one to work it.' },
       { sel: '#listCard', title: "The day's trucks", text: 'Every truck booked for the day, with the next step on a button: check in, send to a door, start unloading, received, put away. Each tap saves the time and your name.' },

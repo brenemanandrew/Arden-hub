@@ -447,12 +447,15 @@ class Api {
        and from taps on the page; SAP inbound deliveries come from PRDI and
        MON exports imported on the page (read only, nothing posts to SAP). */
     if(p === '/receiving' || p === '/receiving.html') return this.file(res, path.join(WEB, 'receiving.html'));
+    if(p === '/receiving/gate' || p === '/gate') return this.file(res, path.join(WEB, 'gate.html'));
     if(p === '/api/receiving' || p.indexOf('/api/receiving/') === 0){
       const R = this.receiving();
       const by = String(req.headers['x-rcv-by'] || '').slice(0, 40);
       if(p === '/api/receiving' && m === 'GET'){
         const st = this.app.settings.get() || {};
         const out = R.build({ day: u.query.day, kpiDays: u.query.kpiDays });
+        /* the gate screen polls often and needs only the day, the yard and the calls */
+        if(u.query.lite) return this.json(res, { now: out.now, today: out.today, day: out.day, doors: out.doors, trucks: out.trucks, yard: out.yard, calls: out.calls, carriers: out.carriers });
         try{ out.putawaySap = require('./receiving').putawayToday(this.app.ingest.fullRows('wh'), model.dayKey(new Date(board.refNow(st)))); }catch(e){ out.putawaySap = null; }
         return this.json(res, out);
       }
@@ -479,6 +482,7 @@ class Api {
         else if(p === '/api/receiving/step') r = R.step(String(v.id || ''), String(v.step || ''), { undo: !!v.undo, door: v.door, at: v.at, by });
         else if(p === '/api/receiving/doors') r = R.setDoors(v.doors);
         else if(p === '/api/receiving/dock') r = R.setDockNote(v.key, v.reason, v.note, by);
+        else if(p === '/api/receiving/ack') r = R.ackCall(v.id, by);
         else return this.json(res, { error: 'no such route' }, 404);
         this.broadcast('receiving', { v: R.version });
         return this.json(res, Object.assign({ ok: true }, r));

@@ -112,6 +112,43 @@
   .intiles .tile.in.on{ outline:2px solid var(--blue); outline-offset:-2px; }
   @media (max-width:700px){ .ktiles.intiles{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
   .tw{ overflow-x:auto; }
+  /* ---- the dock board ---- */
+  .flow{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:8px; margin:0 0 12px; }
+  .fs{ position:relative; background:var(--plane); border-radius:8px; padding:8px 12px; cursor:pointer; border:0; text-align:left; font:inherit; color:inherit; }
+  .fs b{ display:block; font-size:30px; font-weight:900; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .fs span{ font-size:12px; font-weight:800; letter-spacing:.04em; color:var(--muted); text-transform:uppercase; }
+  .fs small{ display:block; font-size:12px; color:var(--ink-2); min-height:16px; }
+  .fs.hot{ background:rgba(232,160,0,.18); } .fs.hot small{ color:#8a5a00; } body.dark .fs.hot small{ color:var(--warn); }
+  .fs:not(:last-child)::after{ content:'\203A'; position:absolute; right:-9px; top:50%; transform:translateY(-55%); font-size:22px; color:var(--muted); z-index:1; }
+  .board{ display:grid; grid-template-columns:220px minmax(0,1fr); gap:12px; }
+  .ycol{ background:var(--plane); border-radius:8px; padding:8px; min-height:220px; }
+  .ycol.over{ outline:3px dashed var(--blue); outline-offset:-3px; }
+  .ylab{ font-size:12px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin:4px 2px 6px; }
+  .tk{ background:var(--surface); border:1px solid var(--ring); border-left:5px solid var(--st-yard); border-radius:6px; padding:6px 8px; margin:0 0 6px; font-size:13px; line-height:1.3;
+       cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .tk b{ font-size:14px; } .tk .rf{ font-family:ui-monospace,Consolas,monospace; font-size:12px; display:block; }
+  .tk .ag{ float:right; font-weight:800; font-size:12px; }
+  .tk.due{ border-left-color:var(--st-sched, #8a8f98); opacity:.85; } .tk.late{ border-left-color:var(--st-late); }
+  .tk.sel{ outline:3px solid var(--blue); }
+  .tk.ghost{ position:fixed; z-index:80; pointer-events:none; width:200px; box-shadow:0 8px 24px rgba(0,0,0,.3); transform:rotate(-2deg); }
+  .tk.lift{ opacity:.35; }
+  .bdoors{ display:grid; grid-template-columns:repeat(9, minmax(0,1fr)); gap:8px; }
+  .door{ border:2px dashed var(--axis); border-radius:8px; min-height:190px; padding:6px; display:flex; flex-direction:column; gap:6px; background:var(--tile); }
+  .door .dn{ font-size:15px; font-weight:900; display:flex; justify-content:space-between; align-items:baseline; }
+  .door .dn small{ font-size:11px; font-weight:800; color:var(--muted); text-transform:uppercase; }
+  .door.busy{ border-style:solid; border-color:var(--st-door); }
+  .door.over{ background:rgba(60,130,240,.14); border-color:var(--blue); }
+  .door .tk{ border-left-color:var(--st-door); margin:0; }
+  .door .tk .ag{ float:none; display:block; color:var(--ink-2); font-weight:700; }
+  .door .go{ margin-top:auto; }
+  .door .go .btn{ width:100%; }
+  .door .called{ font-size:11px; font-weight:800; color:#8a5a00; } body.dark .door .called{ color:var(--warn); }
+  @media (max-width:1100px){ .bdoors{ grid-template-columns:repeat(3, minmax(0,1fr)); } .door{ min-height:120px; } }
+  @media (max-width:700px){ .flow{ grid-template-columns:repeat(2, minmax(0,1fr)); } .fs:not(:last-child)::after{ display:none; } .board{ grid-template-columns:minmax(0,1fr); } .ycol{ min-height:0; } }
+  /* TV mode: only the board, big, no menus */
+  body.tv .bar, body.tv main > :not(#attention):not(#boardCard), body.tv #tvLink, body.tv #boardSub{ display:none !important; }
+  body.tv main{ max-width:none; }
+  body.tv .fs b{ font-size:44px; } body.tv .tk{ font-size:16px; } body.tv .tk b{ font-size:18px; } body.tv .door .dn{ font-size:20px; } body.tv .door{ min-height:300px; }
   .binseg{ flex-wrap:wrap; }
   .dockt select{ font:inherit; font-size:13px; padding:4px 6px; border:1px solid var(--ring); border-radius:6px; background:var(--surface); color:inherit; max-width:210px; }
   .dockt .dnote{ display:block; margin-top:3px; max-width:260px; }
@@ -168,6 +205,17 @@
     <button class="btn go" id="addBtn">+ Add a truck</button>
   </div>
   <section class="attention" id="attention" hidden></section>
+
+  <section class="card" id="boardCard"><h2>Dock board <span id="boardSub">drag a trailer onto a door; drag it back to the yard to take it off</span><span class="r note" id="tvLink"><a href="/receiving/gate" target="_blank">Gate screen</a> &middot; <a href="?tv=1">TV mode</a></span></h2>
+    <div class="flow" id="flow"></div>
+    <div class="board">
+      <div class="ycol" id="ycol">
+        <div class="ylab">In the yard <b id="yN"></b></div><div id="byard"></div>
+        <div class="ylab">Due today, not here yet <b id="dN"></b></div><div id="bdue"></div>
+      </div>
+      <div class="bdoors" id="bdoors"></div>
+    </div>
+  </section>
 
   <div class="top" style="margin-bottom:6px">
     <div class="note" id="kpiNote">Targets</div><div class="grow"></div>
@@ -276,7 +324,7 @@ function paint(){
   const isToday = DAYK === D.today;
   $('dayTitle').textContent = isToday ? 'Receiving today' : 'Receiving ' + dayName(day0(DAYK));
   $('todayBtn').classList.toggle('on', isToday);
-  attention(); tiles(); timeline(); list(); week(); yard(); put(); sap(); dock(); inbound(); months(); carriers(); imports();
+  attention(); board(); tiles(); timeline(); list(); week(); yard(); put(); sap(); dock(); inbound(); months(); carriers(); imports();
 }
 
 /* ---- what needs somebody ---- */
@@ -408,6 +456,102 @@ function sap(){
   $('sap').innerHTML = '<div class="ktiles" style="grid-template-columns:1fr 1fr;margin:0 0 10px"><div class="tile"><div class="lab">Put away today</div><div class="val">' + s.done + '</div></div><div class="tile"><div class="lab">Put away tasks open</div><div class="val">' + s.open + '</div></div></div>' +
     (top.length ? '<table class="r"><thead><tr><th>Who</th><th class="n">Tasks</th><th class="n">First - last</th></tr></thead><tbody>' +
       top.map(p => '<tr><td><b>' + esc(p.name) + '</b></td><td class="n">' + p.n + '</td><td class="n">' + (p.first != null ? clock(day0(D.today) + p.first * 3600000) + ' - ' + clock(day0(D.today) + p.last * 3600000) : '') + '</td></tr>').join('') + '</tbody></table>' : '<div class="empty">No put away confirmed today yet.</div>');
+}
+
+/* ---- the dock board: the yard, the doors, drag one onto the other ---- */
+const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h ' + (m % 60 ? m % 60 + 'm' : '') : Math.floor(m / 1440) + ' d'; };
+let SEL = null;
+function board(){
+  const today = D.today, isToday = DAYK === today;
+  const yardT = D.yard.filter(t => t.stage === 'yard');
+  const atDoor = D.yard.filter(t => (t.stage === 'atdoor' || t.stage === 'unloading') && t.door);
+  const noDoor = D.yard.filter(t => (t.stage === 'atdoor' || t.stage === 'unloading') && !t.door);
+  const due = isToday ? D.trucks.filter(t => t.stage === 'scheduled' || t.stage === 'noshow') : [];
+  const calls = (D.calls && D.calls.open) || [];
+  /* the flow, left to right */
+  const late = due.filter(t => t.late).length, oldY = yardT.filter(t => t.waitDays > 2).length, slow = D.putaway.filter(t => t.waitDays > 1).length;
+  const st = [
+    ['listCard', 'Due today', due.length, late ? late + ' late' : (isToday ? 'booked, not here yet' : 'today only'), late > 0],
+    ['boardCard', 'In the yard', yardT.length + noDoor.length, oldY ? oldY + ' over 2 days' : (yardT.length ? 'oldest ' + ageTxt(Math.max(...yardT.map(t => t.waitDays || 0))) : 'empty'), oldY > 0],
+    ['boardCard', 'At doors', atDoor.length + '<small style="display:inline;font-size:16px"> / ' + D.doors.length + '</small>', calls.length ? calls.length + ' driver' + (calls.length === 1 ? '' : 's') + ' not told yet' : 'unloading now', calls.length > 0],
+    ['dockCard', 'On the dock', D.dock ? D.dock.rows.length : '&ndash;', D.dock ? (D.dock.unexplained ? D.dock.unexplained + ' stuck, no reason' : D.dock.stuck + ' over a day') : 'no stock export yet', !!(D.dock && D.dock.unexplained)],
+    ['putCard', 'To put away', D.putaway.length, slow ? slow + ' waiting over a day' : 'received loads', slow > 0]];
+  $('flow').innerHTML = st.map(x => '<button class="fs' + (x[4] ? ' hot' : '') + '" data-go="' + x[0] + '"><span>' + x[1] + '</span><b>' + x[2] + '</b><small>' + x[3] + '</small></button>').join('');
+  $('flow').querySelectorAll('[data-go]').forEach(b => b.onclick = () => $(b.dataset.go).scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  const card = (t, kind) => '<div class="tk ' + (kind === 'door' ? 'atd' : kind) + (t.late ? ' late' : '') + (SEL === t.id ? ' sel' : '') + '" data-id="' + t.id + '" data-kind="' + kind + '">' +
+    (kind === 'door' ? '' : '<span class="ag">' + (kind === 'due' ? (t.apptTime ? clock(t.apptAt) : '') : ageTxt(t.waitDays) || (t.ev.arrived ? ago(t.ev.arrived.at) : '')) + '</span>') +
+    '<b>' + esc(t.carrier || 'Truck') + '</b><span class="rf">' + (esc(t.ref) || '&ndash;') + '</span>' +
+    (kind === 'door' ? '<span class="ag">' + STAGE[t.stage] + ' &middot; ' + (t.ev.door ? ago(t.ev.door.at) : '') + '</span>' : '<small class="note">' + esc(t.from) + (t.mode ? ' &middot; ' + modeTxt(t.mode) : '') + '</small>') + '</div>';
+  $('yN').textContent = yardT.length + noDoor.length; $('dN').textContent = due.length;
+  $('byard').innerHTML = yardT.concat(noDoor).map(t => card(t, 'yard')).join('') || '<div class="note" style="margin:0 2px 8px">Nothing in the yard.</div>';
+  $('bdue').innerHTML = due.map(t => card(t, 'due')).join('') || '<div class="note" style="margin:0 2px">' + (isToday ? 'Every truck booked today is here.' : 'Go to today to see who is due.') + '</div>';
+  /* 9 to 1, left to right, the way the doors run seen from the yard */
+  const order = D.doors.slice().reverse();
+  $('bdoors').innerHTML = order.map(d => {
+    const t = atDoor.find(x => x.door === d);
+    const call = t && calls.find(c => c.truck === t.id);
+    const nx = t ? NEXT[t.stage] : null;
+    return '<div class="door' + (t ? ' busy' : '') + '" data-door="' + esc(d) + '"><div class="dn">' + esc(d.replace(/^Door\s*/i, '')) + '<small>' + (t ? (t.stage === 'unloading' ? 'unloading' : 'in use') : 'free') + '</small></div>' +
+      (t ? card(t, 'door') + (call ? '<div class="called">Gate not told yet &middot; ' + ago(call.at) + '</div>' : '') +
+        (nx ? '<div class="go"><button class="btn sm' + (nx === 'received' ? ' go' : '') + '" data-next="' + nx + '" data-id="' + t.id + '">' + NEXT_LAB[nx] + '</button></div>' : '') : '') + '</div>';
+  }).join('');
+  $('bdoors').querySelectorAll('button[data-next]').forEach(b => b.onclick = e => { e.stopPropagation(); stepIt(findTruck(b.dataset.id), b.dataset.next); });
+  $('boardCard').querySelectorAll('.tk').forEach(el => dragify(el));
+  $('bdoors').querySelectorAll('.door').forEach(el => el.onclick = e => { if(e.target.closest('.tk, button')) return; if(SEL) dropOn(SEL, el.dataset.door); });
+}
+/* send a truck to a door: checked in first if it was not, then the door */
+async function dropOn(id, door){
+  const t = findTruck(id); SEL = null;
+  if(!t){ board(); return; }
+  const busy = D.yard.find(x => (x.stage === 'atdoor' || x.stage === 'unloading') && x.door === door && x.id !== id);
+  if(busy){ toast(door + ' is in use: ' + (busy.carrier || 'a truck')); board(); return; }
+  try{
+    if(!t.ev.arrived) await post('/api/receiving/step', { id, step: 'arrived' });
+    if(t.ev.door) await post('/api/receiving/step', { id, step: 'door', undo: true });
+    await post('/api/receiving/step', { id, step: 'door', door });
+    toast((t.carrier || 'Truck') + ' to ' + door + '. The gate has been told.');
+  }catch(e){ toast(e.message); }
+  await load();
+}
+async function backToYard(id){
+  const t = findTruck(id); SEL = null;
+  if(!t || !t.ev.door){ board(); return; }
+  try{ await post('/api/receiving/step', { id, step: 'door', undo: true }); if(t.ev.unload) await post('/api/receiving/step', { id, step: 'unload', undo: true }); toast((t.carrier || 'Truck') + ' back in the yard'); }
+  catch(e){ toast(e.message); }
+  await load();
+}
+/* a pointer drag that works with a finger on a tablet as well as a mouse;
+   a tap without moving picks the truck, then a tap on a free door sends it */
+function dragify(el){
+  el.onpointerdown = e => {
+    if(e.button) return;
+    const id = el.dataset.id, x0 = e.clientX, y0 = e.clientY;
+    let ghost = null, over = null;
+    try{ el.setPointerCapture(e.pointerId); }catch(err){}
+    const target = (x, y) => { const h = document.elementFromPoint(x, y); return h && (h.closest('.door') || h.closest('#ycol')); };
+    el.onpointermove = m => {
+      if(!ghost && Math.hypot(m.clientX - x0, m.clientY - y0) < 8) return;
+      if(!ghost){ ghost = el.cloneNode(true); ghost.classList.add('ghost'); document.body.appendChild(ghost); el.classList.add('lift'); }
+      ghost.style.left = (m.clientX - 30) + 'px'; ghost.style.top = (m.clientY - 20) + 'px';
+      const tg = target(m.clientX, m.clientY);
+      if(tg !== over){ if(over) over.classList.remove('over'); over = tg; if(over) over.classList.add('over'); }
+    };
+    el.onpointerup = u => {
+      el.onpointermove = el.onpointerup = el.onpointercancel = null;
+      if(over) over.classList.remove('over');
+      if(!ghost){                      /* a tap */
+        if(el.dataset.kind === 'door'){ openTruck(findTruck(id)); return; }
+        SEL = SEL === id ? null : id; board();
+        if(SEL) toast('Now tap a free door');
+        return;
+      }
+      ghost.remove(); el.classList.remove('lift');
+      if(!over) return;
+      if(over.id === 'ycol'){ if(el.dataset.kind === 'door') backToYard(id); return; }
+      if(over.dataset.door) dropOn(id, over.dataset.door);
+    };
+    el.onpointercancel = () => { el.onpointermove = el.onpointerup = null; if(ghost){ ghost.remove(); el.classList.remove('lift'); } if(over) over.classList.remove('over'); };
+  };
 }
 
 /* ---- stock sitting on the dock, with the reason it is there ---- */
@@ -659,7 +803,8 @@ paintWho();
 load();
 /* other screens' taps show up here: the server says when anything changed */
 try{ const es = new EventSource('/api/events'); let tm = null; es.addEventListener('receiving', () => { clearTimeout(tm); tm = setTimeout(load, 400); }); }catch(e){}
-setInterval(load, 60000);
+const TV = /[?&]tv=1/.test(location.search);
+if(TV){ document.body.classList.add('tv'); setInterval(load, 20000); } else setInterval(load, 60000);
 })();
 </script>
 </body>

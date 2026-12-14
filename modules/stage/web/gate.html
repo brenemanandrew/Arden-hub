@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arden DC - Gate</title>
+<style>
+  /* The guard station screen (14 Dec 2026). Left open on the PC at the gate.
+     Top: the drivers to send to a door, in type big enough to read across
+     the shack, with a chime until somebody taps "Driver told". Below: the
+     trucks due today, each with an Arrived button, which is what puts a
+     trailer in the yard on the receiving dock board. No menus, no bar. */
+  :root{ --bg:#111214; --tile:#1b1d21; --ring:#2c2f35; --ink:#f1f1ee; --ink2:#b9b8b2; --muted:#8d8c86; --call:#e8a000; --callbg:#3a2a00; --good:#22c08a; --late:#e05555; --blue:#3987e5; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 "Segoe UI", system-ui, sans-serif; }
+  header{ display:flex; align-items:center; gap:16px; padding:12px 20px; border-bottom:1px solid var(--ring); }
+  header h1{ margin:0; font-size:22px; font-weight:800; letter-spacing:.02em; }
+  header .clock{ font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--ink2); }
+  .grow{ flex:1; }
+  button{ font:inherit; font-weight:800; border-radius:8px; border:2px solid var(--ring); background:var(--tile); color:var(--ink); padding:10px 16px; cursor:pointer; min-height:48px; }
+  button.go{ background:var(--good); border-color:var(--good); color:#04130c; }
+  button.big{ font-size:22px; padding:14px 26px; min-height:64px; }
+  main{ padding:16px 20px 40px; max-width:1400px; margin:0 auto; }
+  h2{ font-size:14px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:22px 0 10px; }
+  .calls{ display:grid; gap:12px; }
+  .call{ display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:24px; background:var(--callbg); border:3px solid var(--call); border-radius:12px; padding:16px 22px; animation:pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse{ 50%{ border-color:#6b4a00; } }
+  .call .trl{ font-family:ui-monospace,Consolas,monospace; font-size:40px; font-weight:800; letter-spacing:.02em; }
+  .call .who{ font-size:18px; color:var(--ink2); }
+  .call .door{ text-align:center; }
+  .call .door small{ display:block; font-size:16px; font-weight:800; letter-spacing:.1em; color:var(--call); }
+  .call .door b{ font-size:96px; line-height:.95; font-weight:900; color:var(--call); }
+  .none{ border:2px dashed var(--ring); border-radius:12px; padding:22px; font-size:20px; color:var(--muted); text-align:center; }
+  table{ width:100%; border-collapse:collapse; font-size:18px; }
+  th{ text-align:left; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:6px 10px; border-bottom:1px solid var(--ring); }
+  td{ padding:10px; border-bottom:1px solid var(--ring); vertical-align:middle; }
+  td.ref{ font-family:ui-monospace,Consolas,monospace; font-weight:700; }
+  td.r{ text-align:right; }
+  .late{ color:var(--late); font-weight:800; }
+  .tag{ display:inline-block; padding:3px 10px; border-radius:20px; font-size:14px; font-weight:800; background:var(--ring); }
+  .tag.door{ background:var(--blue); color:#fff; } .tag.yard{ background:#2a3b55; }
+  .cols{ display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:24px; }
+  form.walk{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  form.walk input{ font:inherit; font-size:18px; padding:10px 12px; border-radius:8px; border:2px solid var(--ring); background:var(--tile); color:var(--ink); min-width:0; flex:1 1 160px; }
+  .sound{ border-color:var(--call); color:var(--call); }
+  .toast{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:12px 20px; border-radius:8px; font-weight:800; display:none; }
+  .note{ color:var(--muted); font-size:14px; }
+  @media (max-width:900px){ .cols{ grid-template-columns:minmax(0,1fr); } .call{ grid-template-columns:minmax(0,1fr) auto; } .call .trl{ font-size:28px; } .call .door b{ font-size:64px; } .call button{ grid-column:1 / -1; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gate</h1><div class="clock" id="clock"></div>
+  <div class="grow"></div>
+  <span class="note" id="who"></span>
+  <button class="sound" id="soundBtn">Turn the chime on</button>
+</header>
+<main>
+  <h2>Send these drivers to a door</h2>
+  <div class="calls" id="calls"></div>
+  <div class="cols">
+    <div>
+      <h2>Due today <span class="note" id="dueN" style="text-transform:none;letter-spacing:0"></span></h2>
+      <div id="due"></div>
+      <h2>Truck not on the list?</h2>
+      <form class="walk" id="walk"><input id="wCar" list="carList" placeholder="Carrier" autocomplete="off"><input id="wRef" placeholder="Trailer or container number" autocomplete="off"><button class="go" type="submit">Check it in</button></form>
+      <datalist id="carList"></datalist>
+    </div>
+    <div>
+      <h2>Here now</h2>
+      <div id="here"></div>
+      <h2>Told today</h2>
+      <div id="told"></div>
+    </div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clock = ms => { const d = new Date(ms); const h = d.getHours(); return (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+const mins = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min ago'; };
+let D = null;
+
+/* who taps here: the guard's name, asked once, "Gate" until then */
+const ME_KEY = 'rcv-by';
+const me = () => { try{ return localStorage.getItem(ME_KEY) || 'Gate'; }catch(e){ return 'Gate'; } };
+function paintWho(){ $('who').innerHTML = 'Tapping as <b style="cursor:pointer;text-decoration:underline" id="whoName">' + esc(me()) + '</b>'; $('whoName').onclick = () => { const n = (prompt('Your name:', me()) || '').trim(); if(n){ try{ localStorage.setItem(ME_KEY, n); }catch(e){} } paintWho(); }; }
+paintWho();
+function toast(t){ const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2500); }
+async function post(path, body){
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Rcv-By': me() }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: 'no answer' }));
+  if(!r.ok || j.error) throw new Error(j.error || ('error ' + r.status));
+  return j;
+}
+
+/* the chime: a browser will not play sound until somebody clicks once, so
+   the button stays until then; it rings every 15 seconds while a call waits */
+let AC = null, soundOn = false;
+try{ soundOn = localStorage.getItem('gate-sound') === '1'; }catch(e){}
+function ding(){
+  if(!AC || AC.state !== 'running') return;
+  const t0 = AC.currentTime;
+  [[880, 0], [660, .28]].forEach(([f, d]) => {
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.frequency.value = f; o.type = 'sine';
+    g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.5, t0 + d + .02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + .6);
+    o.connect(g).connect(AC.destination); o.start(t0 + d); o.stop(t0 + d + .65);
+  });
+}
+function paintSound(){
+  const live = soundOn && AC && AC.state === 'running';
+  $('soundBtn').textContent = live ? 'Chime on' : soundOn ? 'Click to wake the chime' : 'Turn the chime on';
+  $('soundBtn').style.opacity = live ? .6 : 1;
+}
+function wake(){ try{ if(!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if(AC.state !== 'running') AC.resume().then(paintSound); }catch(e){} paintSound(); }
+$('soundBtn').onclick = () => {
+  if(soundOn && AC && AC.state === 'running'){ soundOn = false; }
+  else { soundOn = true; wake(); setTimeout(ding, 150); }
+  try{ localStorage.setItem('gate-sound', soundOn ? '1' : '0'); }catch(e){}
+  paintSound();
+};
+document.addEventListener('pointerdown', () => { if(soundOn) wake(); });
+paintSound();
+let seen = new Set(), first = true;
+setInterval(() => { if(soundOn && D && D.calls.open.length) ding(); }, 15000);
+
+async function load(){
+  try{
+    const r = await fetch('/api/receiving?lite=1', { cache: 'no-store' });
+    D = await r.json();
+  }catch(e){ return; }
+  paint();
+}
+function paint(){
+  const calls = D.calls.open.slice().sort((a, b) => a.at - b.at);
+  /* a new call rings straight away */
+  const fresh = calls.some(c => !seen.has(c.id));
+  calls.forEach(c => seen.add(c.id));
+  if(fresh && !first && soundOn) ding();
+  first = false;
+  document.title = (calls.length ? '(' + calls.length + ') ' : '') + 'Arden DC - Gate';
+  $('calls').innerHTML = calls.length ? calls.map(c => '<div class="call"><div><div class="trl">' + (esc(c.ref) || '(no trailer number)') + '</div><div class="who">' + esc(c.carrier) + ' &middot; sent ' + mins(c.at) + (c.by ? ' by ' + esc(c.by) : '') + '</div></div>' +
+      '<div class="door"><small>DOOR</small><b>' + esc(String(c.door).replace(/^Door\s*/i, '')) + '</b></div><button class="go big" data-ack="' + c.id + '">Driver told</button></div>').join('')
+    : '<div class="none">No drivers waiting for a door. When receiving sends a trailer to a door it shows here' + (soundOn ? ' with a chime.' : '. Turn the chime on at the top right.') + '</div>';
+  $('calls').querySelectorAll('[data-ack]').forEach(b => b.onclick = async () => {
+    try{ await post('/api/receiving/ack', { id: b.dataset.ack }); toast('Marked told'); load(); }catch(e){ toast(e.message); }
+  });
+  /* due today, not here yet */
+  const due = D.trucks.filter(t => t.stage === 'scheduled' || t.stage === 'noshow').sort((a, b) => a.apptAt - b.apptAt);
+  $('dueN').textContent = due.length ? due.length + ' still to come' : '';
+  $('due').innerHTML = due.length ? '<table><thead><tr><th>Appt</th><th>Carrier</th><th>Trailer</th><th>From</th><th></th></tr></thead><tbody>' +
+    due.map(t => '<tr><td class="' + (t.late ? 'late' : '') + '">' + (t.apptTime ? clock(t.apptAt) : '&ndash;') + (t.late ? '<br><small>late</small>' : '') + '</td><td><b>' + esc(t.carrier) + '</b></td><td class="ref">' + (esc(t.ref) || '&ndash;') + '</td><td>' + esc(t.from) + '</td>' +
+      '<td class="r"><button class="go" data-arr="' + t.id + '">Arrived</button></td></tr>').join('') + '</tbody></table>'
+    : '<div class="none">Every truck booked for today has checked in.</div>';
+  $('due').querySelectorAll('[data-arr]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try{ await post('/api/receiving/step', { id: b.dataset.arr, step: 'arrived' }); toast('Checked in. Receiving can see it in the yard.'); load(); }catch(e){ toast(e.message); b.disabled = false; }
+  });
+  /* here now: in the yard waiting, or at a door */
+  const here = D.yard.slice().sort((a, b) => (a.door ? 1 : 0) - (b.door ? 1 : 0));
+  $('here').innerHTML = here.length ? '<table><tbody>' + here.map(t => '<tr><td><b>' + esc(t.carrier) + '</b><br><small class="note">' + esc(t.from) + '</small></td><td class="ref">' + esc(t.ref) + '</td><td class="r">' +
+      ((t.stage === 'atdoor' || t.stage === 'unloading') && t.door ? '<span class="tag door">' + esc(t.door) + '</span>' : '<span class="tag yard">In the yard' + (t.waitDays ? ', ' + t.waitDays + ' d' : '') + '</span>') + '</td></tr>').join('') + '</tbody></table>'
+    : '<div class="none">Nobody in the yard.</div>';
+  $('told').innerHTML = D.calls.told.length ? '<table><tbody>' + D.calls.told.map(c => '<tr><td class="ref">' + esc(c.ref) + '</td><td>' + esc(c.door) + '</td><td class="r note">' + clock(c.ack.at) + (c.ack.by ? ' &middot; ' + esc(c.ack.by) : '') + '</td></tr>').join('') + '</tbody></table>' : '<div class="note">None yet today.</div>';
+  $('carList').innerHTML = (D.carriers || []).map(c => '<option value="' + esc(c) + '">').join('');
+}
+/* a truck that turns up without an appointment: added for now, checked in */
+$('walk').onsubmit = async e => {
+  e.preventDefault();
+  const car = $('wCar').value.trim(), ref = $('wRef').value.trim();
+  if(!car && !ref){ toast('Enter the carrier or the trailer number'); return; }
+  try{
+    const r = await post('/api/receiving/truck', { apptAt: Date.now(), carrier: car, ref, notes: 'Walked in at the gate, no appointment' });
+    await post('/api/receiving/step', { id: r.truck.id, step: 'arrived' });
+    $('wCar').value = ''; $('wRef').value = '';
+    toast('Checked in. Receiving can see it in the yard.');
+    load();
+  }catch(err){ toast(err.message); }
+};
+function tick(){ $('clock').textContent = clock(Date.now()); }
+tick(); setInterval(tick, 10000);
+load();
+try{ const es = new EventSource('/api/events'); let tm = null; es.addEventListener('receiving', () => { clearTimeout(tm); tm = setTimeout(load, 300); }); }catch(e){}
+setInterval(load, 15000);
+})();
+</script>
+</body>
+</html>
