@@ -115,6 +115,19 @@ class Api {
     res.setHeader('Access-Control-Allow-Origin', '*');
     const cfg = this.app.cfg.get();
 
+    /* This address has moved (Dec 2026: staging-lane-health -> ardenops).
+       Set SLH_MOVED_TO to the new address and every page a person or a TV
+       opens here is sent to the same page there, ?key= and all, so old
+       bookmarks keep working. The API is left alone: the SAP host still
+       pushes here until somebody points it at the new address, and
+       SLH_RELAY_URL hands each push on, so both copies stay current. */
+    const moved = String(process.env.SLH_MOVED_TO || '').replace(/\/+$/, '');
+    if(moved && (m === 'GET' || m === 'HEAD') && p.indexOf('/api/') !== 0){
+      res.writeHead(301, { Location: moved + req.url, 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+
     /* the host pushes here; the secret is the only key that opens this door */
     if(p === '/api/ingest'){
       if(m !== 'POST') return this.json(res, { error: 'POST only' }, 405);
