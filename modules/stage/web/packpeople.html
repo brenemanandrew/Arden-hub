@@ -252,5 +252,6 @@ let timer = null;
 try{ const es = new EventSource('/api/events'); es.addEventListener('data', () => { if(timer) clearTimeout(timer); timer = setTimeout(load, 2000); }); }catch(e){}
 })();
 </script>
+<script src="/web/moved.js"></script>
 </body>
 </html>

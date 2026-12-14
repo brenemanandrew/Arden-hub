@@ -1328,5 +1328,6 @@ loadMode(); load().then(loadRec);
 try{ const es = new EventSource('/api/events'); es.addEventListener('data', load); }catch(e){}
 setInterval(load, 60000);
 </script>
+<script src="/web/moved.js"></script>
 </body>
 </html>

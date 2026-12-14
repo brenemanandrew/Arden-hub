@@ -123,7 +123,11 @@ class Api {
        SLH_RELAY_URL hands each push on, so both copies stay current. */
     const moved = String(process.env.SLH_MOVED_TO || '').replace(/\/+$/, '');
     if(moved && (m === 'GET' || m === 'HEAD') && p.indexOf('/api/') !== 0){
-      res.writeHead(301, { Location: moved + req.url, 'Cache-Control': 'no-store' });
+      /* a page (not a script or picture) gets ?moved=1, so the new
+         address can tell the person to update the bookmark (web/moved.js) */
+      let to = req.url;
+      if(!/\.[a-z0-9]+$/i.test(p) || /\.html$/i.test(p)) to += (to.indexOf('?') < 0 ? '?' : '&') + 'moved=1';
+      res.writeHead(301, { Location: moved + to, 'Cache-Control': 'no-store' });
       res.end();
       return;
     }
