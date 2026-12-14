@@ -125,13 +125,17 @@
   .ycol.over{ outline:3px dashed var(--blue); outline-offset:-3px; }
   .ylab{ font-size:12px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin:4px 2px 6px; }
   .tk{ background:var(--surface); border:1px solid var(--ring); border-left:5px solid var(--st-yard); border-radius:6px; padding:6px 8px; margin:0 0 6px; font-size:13px; line-height:1.3;
-       cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
+       cursor:grab; touch-action:pan-x pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
   .tk b{ font-size:14px; } .tk .rf{ font-family:ui-monospace,Consolas,monospace; font-size:12px; display:block; }
   .tk .ag{ float:right; font-weight:800; font-size:12px; }
   .tk.due{ border-left-color:var(--st-sched, #8a8f98); opacity:.85; } .tk.late{ border-left-color:var(--st-late); }
   .tk.sel{ outline:3px solid var(--blue); }
   .tk.ghost{ position:fixed; z-index:80; pointer-events:none; width:200px; box-shadow:0 8px 24px rgba(0,0,0,.3); transform:rotate(-2deg); }
-  .tk.lift{ opacity:.35; }
+  .tk.lift, .pp.lift{ opacity:.35; }
+  .tk.held, .pp.held{ transform:scale(1.04); box-shadow:0 0 0 3px var(--blue), 0 6px 16px rgba(0,0,0,.25); transition:transform .12s; }
+  .tk.ghost, .pp.ghost{ opacity:.95; }
+  /* coarse pointers (fingers, smart boards): bigger things to grab */
+  @media (pointer: coarse){ body .pp{ padding:7px 10px 7px 6px; } body .pp .av{ width:34px; height:34px; } body .tk{ padding:9px 10px; } }
   .bdoors{ display:grid; grid-template-columns:repeat(9, minmax(0,1fr)); gap:8px; }
   .door{ border:2px dashed var(--axis); border-radius:8px; min-height:190px; padding:6px; display:flex; flex-direction:column; gap:6px; background:var(--tile); }
   .door .dn{ font-size:15px; font-weight:900; display:flex; justify-content:space-between; align-items:baseline; }
@@ -250,7 +254,7 @@
   .addA{ font:inherit; cursor:pointer; border:2px dashed var(--axis); border-top-width:2px; background:transparent; color:var(--ink-2); align-items:center; justify-content:center; gap:4px; font-weight:800; }
   .addA b{ font-size:30px; line-height:1; }
   .addA:hover{ border-color:var(--ink-2); color:var(--ink); }
-  .pp{ display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--ring); border-radius:24px; padding:4px 8px 4px 4px; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  .pp{ display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--ring); border-radius:24px; padding:4px 8px 4px 4px; cursor:grab; touch-action:pan-x pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; box-shadow:0 1px 2px rgba(0,0,0,.08); }
   .pp .av{ width:32px; height:32px; border-radius:50%; background:#151515; color:#FFC000; font-weight:900; font-size:13px; display:grid; place-items:center; flex:none; }
   .pp .pn{ min-width:0; line-height:1.2; } .pp .pn b{ display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pp .pn small{ display:block; font-size:11px; color:var(--ink-2); }
@@ -459,6 +463,7 @@ async function load(){
   const r = await fetch('/api/receiving' + q, { cache: 'no-store' });
   D = await r.json();
   if(!DAYK) DAYK = D.today;
+  if(DRAGGING){ REPAINT = true; return; }
   paint();
   if(OPEN && $('drawer').classList.contains('open') && !$('fDay')){ const t = findTruck(OPEN); if(t) openTruck(t, true); }
 }
@@ -659,38 +664,83 @@ async function backToYard(id){
   catch(e){ toast(e.message); }
   await load();
 }
-/* a pointer drag that works with a finger on a tablet as well as a mouse;
-   a tap without moving picks the truck, then a tap on a free door sends it */
-function dragify(el){
+/* ---- drag and drop that works the same with a mouse, a finger, a pen or a
+   smart board ----
+   Mouse and pen drag straight away. A finger has to rest on the card for a
+   moment first (a short buzz says it has been picked up), so swiping over
+   cards still scrolls the page and the crew list. The card being carried
+   floats above the finger, not under it, so you can see where it is going;
+   near the top or bottom of the screen the page scrolls along with it. A
+   second finger is ignored, and the board does not redraw under a drag
+   that is in progress. A tap with no drag still works as "pick, then tap
+   where it goes". */
+let DRAGGING = false, REPAINT = false;
+const HOLD_MS = 280, SLOP = 10;
+function grab(el, o){
+  el.addEventListener('contextmenu', e => e.preventDefault());
   el.onpointerdown = e => {
-    if(e.button) return;
-    const id = el.dataset.id, x0 = e.clientX, y0 = e.clientY;
-    let ghost = null, over = null;
-    try{ el.setPointerCapture(e.pointerId); }catch(err){}
-    const target = (x, y) => { const h = document.elementFromPoint(x, y); return h && (h.closest('.door') || h.closest('#ycol')); };
-    el.onpointermove = m => {
-      if(!ghost && Math.hypot(m.clientX - x0, m.clientY - y0) < 8) return;
-      if(!ghost){ ghost = el.cloneNode(true); ghost.classList.add('ghost'); document.body.appendChild(ghost); el.classList.add('lift'); }
-      ghost.style.left = (m.clientX - 30) + 'px'; ghost.style.top = (m.clientY - 20) + 'px';
-      const tg = target(m.clientX, m.clientY);
+    if(e.button || DRAGGING || (o.skip && o.skip(e))) return;
+    const touch = e.pointerType === 'touch', pid = e.pointerId, x0 = e.clientX, y0 = e.clientY;
+    let ghost = null, over = null, armed = !touch, held = false, lastX = x0, lastY = y0, scrollRaf = 0, done = false;
+    const holdT = touch ? setTimeout(() => { armed = held = true; el.classList.add('held'); try{ navigator.vibrate && navigator.vibrate(15); }catch(err){} }, HOLD_MS) : 0;
+    /* while a finger drag is on, a touchmove must not scroll the page */
+    const stopScroll = ev => { if(ghost || held) ev.preventDefault(); };
+    document.addEventListener('touchmove', stopScroll, { passive: false });
+    const place = (x, y) => {
+      ghost.style.left = (x - 40) + 'px'; ghost.style.top = (y - (touch ? 70 : 20)) + 'px';
+      const tg = o.target(x, y);
       if(tg !== over){ if(over) over.classList.remove('over'); over = tg; if(over) over.classList.add('over'); }
     };
-    el.onpointerup = u => {
-      el.onpointermove = el.onpointerup = el.onpointercancel = null;
-      if(over) over.classList.remove('over');
-      if(!ghost){                      /* a tap */
-        if(el.dataset.kind === 'door'){ openTruck(findTruck(id)); return; }
-        SEL = SEL === id ? null : id; board();
-        if(SEL) toast('Now tap an open door');
-        return;
+    const edge = () => {
+      scrollRaf = 0; if(!ghost) return;
+      const m = 70, h = innerHeight, dy = lastY < m ? -(m - lastY) / 3 : lastY > h - m ? (lastY - (h - m)) / 3 : 0;
+      if(dy){ scrollBy(0, dy); place(lastX, lastY); scrollRaf = requestAnimationFrame(edge); }
+    };
+    const end = (drop) => {
+      if(done) return; done = true;
+      clearTimeout(holdT); cancelAnimationFrame(scrollRaf);
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel);
+      document.removeEventListener('touchmove', stopScroll, { passive: false });
+      el.classList.remove('held', 'lift'); if(over) over.classList.remove('over');
+      const wasDrag = !!ghost; if(ghost) ghost.remove();
+      DRAGGING = false;
+      if(drop === 'tap') o.tap();
+      else if(drop && wasDrag && over) o.drop(over);
+      if(REPAINT){ REPAINT = false; paint(); }
+    };
+    const move = m => {
+      if(m.pointerId !== pid) return;
+      lastX = m.clientX; lastY = m.clientY;
+      const far = Math.hypot(lastX - x0, lastY - y0) >= SLOP;
+      if(!ghost){
+        if(!far) return;
+        if(!armed){ end(null); return; }          /* a finger that moved before the hold: it is a scroll */
+        ghost = el.cloneNode(true); ghost.classList.add('ghost'); ghost.classList.remove('held', 'sel', 'fresh'); document.body.appendChild(ghost);
+        el.classList.add('lift'); DRAGGING = true;
       }
-      ghost.remove(); el.classList.remove('lift');
-      if(!over) return;
+      place(lastX, lastY);
+      if(!scrollRaf) scrollRaf = requestAnimationFrame(edge);
+    };
+    const up = u => { if(u.pointerId !== pid) return; end(ghost ? 'drop' : (Math.hypot(u.clientX - x0, u.clientY - y0) < SLOP ? 'tap' : null)); };
+    const cancel = c => { if(c.pointerId === pid) end(null); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
+  };
+}
+/* a truck card: drag it to a door or back to the yard; a tap picks it */
+function dragify(el){
+  const id = el.dataset.id;
+  grab(el, {
+    target: (x, y) => { const h = document.elementFromPoint(x, y); return h && (h.closest('.door') || h.closest('#ycol')); },
+    tap: () => {
+      if(el.dataset.kind === 'door'){ openTruck(findTruck(id)); return; }
+      SEL = SEL === id ? null : id; board();
+      if(SEL) toast('Now tap an open door');
+    },
+    drop: over => {
       if(over.id === 'ycol'){ if(el.dataset.kind === 'door') backToYard(id); return; }
       if(over.dataset.door) dropOn(id, over.dataset.door);
-    };
-    el.onpointercancel = () => { el.onpointermove = el.onpointerup = null; if(ghost){ ghost.remove(); el.classList.remove('lift'); } if(over) over.classList.remove('over'); };
-  };
+    }
+  });
 }
 
 
@@ -798,27 +848,13 @@ function pickJob(p, a){
   ov.onclick = e => { if(e.target === ov) close(); };
 }
 function crewDrag(el){
-  el.onpointerdown = e => {
-    if(e.button || e.target.closest('button')) return;
-    const id = el.dataset.pid, x0 = e.clientX, y0 = e.clientY;
-    let ghost = null, over = null;
-    try{ el.setPointerCapture(e.pointerId); }catch(err){}
-    el.onpointermove = m => {
-      if(!ghost && Math.hypot(m.clientX - x0, m.clientY - y0) < 8) return;
-      if(!ghost){ ghost = el.cloneNode(true); ghost.classList.add('ghost'); document.body.appendChild(ghost); el.classList.add('lift'); }
-      ghost.style.left = (m.clientX - 30) + 'px'; ghost.style.top = (m.clientY - 20) + 'px';
-      const h = document.elementFromPoint(m.clientX, m.clientY), tg = h && h.closest('#crew .area[data-area]');
-      if(tg !== over){ if(over) over.classList.remove('over'); over = tg; if(over) over.classList.add('over'); }
-    };
-    el.onpointerup = () => {
-      el.onpointermove = el.onpointerup = el.onpointercancel = null;
-      if(over) over.classList.remove('over');
-      if(!ghost){ CSEL = CSEL === id ? null : id; crew(); if(CSEL) toast('Now tap the job they are doing'); return; }
-      ghost.remove(); el.classList.remove('lift');
-      if(over) assign(id, over.dataset.area);
-    };
-    el.onpointercancel = () => { el.onpointermove = el.onpointerup = null; if(ghost){ ghost.remove(); el.classList.remove('lift'); } if(over) over.classList.remove('over'); };
-  };
+  const id = el.dataset.pid;
+  grab(el, {
+    skip: e => !!e.target.closest('button'),
+    target: (x, y) => { const h = document.elementFromPoint(x, y); return h && h.closest('#crew .area[data-area]'); },
+    tap: () => { CSEL = CSEL === id ? null : id; crew(); if(CSEL) toast('Now tap where they are working'); },
+    drop: over => assign(id, over.dataset.area)
+  });
 }
 
 /* ---- the put-away staging area, drawn. A taped zone for each bin and a
