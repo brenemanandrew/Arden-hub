@@ -27,6 +27,7 @@ const DAY = 86400000;
 const STEPS = ['arrived', 'door', 'unload', 'received', 'putaway'];
 const STEP_LABEL = { arrived: 'Checked in', door: 'At door', unload: 'Unloading', received: 'Received', putaway: 'Put away' };
 const DOORS = 9;
+const DEFAULT_AREAS = [{ id: 'unload', name: 'Unloading' }, { id: 'putaway', name: 'Put away' }, { id: 'replen', name: 'Replen' }];
 const STALE_DAYS = 30;
 
 /* The targets, best guesses from Jan-Dec 2026 (Sep-Dec in brackets), set
@@ -345,6 +346,55 @@ class Receiving {
     const told = all.filter(c => c.ack && !c.ack.withdrawn && calDays(c.at, now) === 0).slice(0, 8);
     return { open, told };
   }
+  /* The crew board (14 Dec 2026): who is working which inbound area today.
+     The list of people and the areas stay from day to day. Who is where is
+     for one day only, so everybody starts the morning back on the list. */
+  laborView(now){
+    const L = this.data.labor || {};
+    const today = model.dayKey(new Date(now || Date.now()));
+    const areas = L.areas && L.areas.length ? L.areas : DEFAULT_AREAS;
+    const people = (L.people || []).map(p => {
+      const a = (L.assign || {})[p.id];
+      const on = !!(a && a.day === today && areas.some(x => x.id === a.area));
+      return { id: p.id, name: p.name, sap: p.sap || '', area: on ? a.area : '', since: on ? a.at : null, by: on ? a.by || '' : '' };
+    }).sort((x, y) => x.name.localeCompare(y.name));
+    return { areas, people };
+  }
+  labor(op, v, by){
+    const L = this.data.labor = this.data.labor || {};
+    L.people = L.people || []; L.assign = L.assign || {};
+    if(!L.areas || !L.areas.length) L.areas = DEFAULT_AREAS.map(a => Object.assign({}, a));
+    const now = Date.now(), newId = () => crypto.randomBytes(4).toString('hex');
+    const name = s(v.name).replace(/\s+/g, ' ').slice(0, 40);
+    if(op === 'addPerson'){
+      if(!name) throw new Error('type a name');
+      if(L.people.length >= 80) throw new Error('the list is full (80 people)');
+      if(L.people.some(p => p.name.toLowerCase() === name.toLowerCase())) throw new Error(name + ' is already on the list');
+      L.people.push({ id: newId(), name, sap: s(v.sap).toUpperCase().slice(0, 20) });
+    }else if(op === 'removePerson'){
+      const id = s(v.id);
+      if(!L.people.some(p => p.id === id)) throw new Error('that person is not on the list');
+      L.people = L.people.filter(p => p.id !== id); delete L.assign[id];
+    }else if(op === 'addArea'){
+      if(!name) throw new Error('type a name for the area');
+      if(L.areas.length >= 12) throw new Error('twelve areas is the most');
+      if(L.areas.some(a => a.name.toLowerCase() === name.toLowerCase())) throw new Error('there is already an area called ' + name);
+      L.areas.push({ id: newId(), name });
+    }else if(op === 'removeArea'){
+      const id = s(v.id);
+      if(!L.areas.some(a => a.id === id)) throw new Error('no such area');
+      if(L.areas.length <= 1) throw new Error('keep at least one area');
+      L.areas = L.areas.filter(a => a.id !== id);
+    }else if(op === 'assign'){
+      const id = s(v.id), area = s(v.area);
+      if(!L.people.some(p => p.id === id)) throw new Error('that person is not on the list');
+      if(area && !L.areas.some(a => a.id === area)) throw new Error('no such area');
+      if(!area) delete L.assign[id];
+      else L.assign[id] = { area, day: model.dayKey(new Date(now)), at: now, by: s(by) };
+    }else throw new Error('unknown change');
+    this.save();
+    return { labor: this.laborView(now) };
+  }
   setDoors(names){
     const list = (names || []).map(s).filter(Boolean).slice(0, 40);
     if(!list.length) throw new Error('at least one door');
@@ -458,6 +508,7 @@ class Receiving {
       places: Array.from(new Set(all.map(t => t.from).filter(Boolean))).sort(),
       sap: this.sapSummary(now),
       calls: this.callsView(now),
+      labor: this.laborView(now),
       dock: (this.sap.d.dock || []).length || this.sap.d.asOf.stock ? this.sap.dockView(now, this.data.dockNotes) : null
     };
   }

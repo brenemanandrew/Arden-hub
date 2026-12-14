@@ -1,4 +1,6 @@
 'use strict';
+/* a title saved before the Dec 2026 rename counts as no title, so the new name shows */
+const oldName = t => (!t || /^(arden dc dashboard|staging lane health)$/i.test(String(t).trim())) ? '' : t;
 /* The board model. One place that answers the four floor questions from the
    feeds that exist:
      which lane needs clearing next   -> clearNext, lane ages
@@ -282,7 +284,7 @@ function build(app){
 
   return {
     v: app.ingest.version + '.' + (app.dwell ? app.dwell.version : 0), now, todayKey,
-    title: (v2.title || settings.title || 'Arden DC Dashboard'),
+    title: oldName(v2.title) || oldName(settings.title) || 'Hubbell Arden Ops Dashboard',
     thresholds: { yellowMin, redMin, lateMin }, ageBasis: clk.none ? 'clock' : 'open hours',
     summary, lanes, hospital, zones: zoneOut, clearNext, stuck, pace, pickSide, replen, feed,
     laneRows: [lc.row1.map(b => b.toUpperCase()), lc.row2.map(b => b.toUpperCase()), lc.bottom.map(b => b.toUpperCase())]

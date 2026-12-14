@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Arden DC Dashboard - Receiving</title>
+<title>Receiving - Hubbell Arden Ops Dashboard</title>
 <link rel="stylesheet" href="/web/board2.css">
 <style>
   /* Receiving (14 Dec 2026): the inbound trucks, the nine doors, the yard,
@@ -158,7 +158,7 @@
   /* TV mode: only the board, big, no menus */
   body.tv .bar, body.tv main > .top, body.tv .stagep, body.tv #vPerf, body.tv #vData, body.tv #tvLink, body.tv #boardSub{ display:none !important; }
   body.tv main{ max-width:none; }
-  body.tv .fs b{ font-size:44px; } body.tv .tk{ font-size:16px; } body.tv .tk b{ font-size:18px; } body.tv .door .dn{ font-size:20px; } body.tv .door{ min-height:300px; }
+  body.tv .fs b{ font-size:36px; } body.tv .fs{ padding:6px 12px 8px; } body.tv .tk{ font-size:16px; } body.tv .tk b{ font-size:18px; } body.tv .door .dn{ font-size:20px; } body.tv .door{ min-height:150px; }
   .binseg{ flex-wrap:wrap; }
   .dockt select{ font:inherit; font-size:13px; padding:4px 6px; border:1px solid var(--ring); border-radius:6px; background:var(--surface); color:inherit; max-width:210px; }
   .dockt .dnote{ display:block; margin-top:3px; max-width:260px; }
@@ -202,6 +202,102 @@
     .hide-sm{ display:none; }
     .wrap{ padding:12px 10px 40px; }
   }
+
+  /* ---- the look (14 Dec 2026): a stage colour on every step, a yard that
+     looks like a yard, doors that look like doors, and the floor drawn ---- */
+  :root, body{ --st-dock:#e07b00; --slat1:#e4e2da; --slat2:#cfcdc4; --yard:#3b3e42; }
+  body.dark{ --st-dock:#f08c1a; --slat1:#2d2d2b; --slat2:#232321; --yard:#26282b; }
+  .fs{ background:var(--tile); border:1px solid var(--ring); border-top:5px solid var(--c, var(--axis)); padding:10px 14px 12px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .fs:hover{ box-shadow:0 4px 12px rgba(0,0,0,.10); }
+  .fs b{ font-size:40px; }
+  .fs span{ color:var(--ink-2); }
+  .fs.hot{ background:var(--tile); } .fs.hot small{ color:var(--crit); font-weight:700; } body.dark .fs.hot small{ color:#ff7a7a; }
+  .flow .fs.on{ outline:0; box-shadow:0 0 0 3px var(--c, var(--ink)); }
+  .fs[data-c=due]{ --c:var(--st-sched); } .fs[data-c=yard]{ --c:var(--st-yard); } .fs[data-c=door]{ --c:var(--st-door); }
+  .fs[data-c=dock]{ --c:var(--st-dock); } .fs[data-c=put]{ --c:var(--st-recv); }
+  .ycol{ background-color:var(--yard); background-image:repeating-linear-gradient(90deg, transparent 0 54px, rgba(255,255,255,.08) 54px 57px); border-radius:10px; padding:10px; }
+  .ycol .ylab{ color:#e3e5e8; } .ycol .ylab b{ color:#FFC000; }
+  .ycol > div > .note, .ycol .note[style]{ color:#c9ccd0; }
+  .ycol .tk{ background:#fff; color:#111; border-color:transparent; box-shadow:0 3px 0 rgba(0,0,0,.35); }
+  .ycol .tk small.note{ color:#555; }
+  .ycol.over{ outline-color:#7fb2ff; }
+  .bdoors{ gap:10px; }
+  .door{ border:0; padding:0; gap:0; overflow:hidden; border-radius:8px 8px 3px 3px; background:var(--plane); box-shadow:inset 0 0 0 1px var(--ring); min-height:250px; }
+  .door .dn{ background:#151515; color:#FFC000; padding:6px 10px; font-size:26px; line-height:1.1; }
+  .door .dn small{ color:#b5b5b5; font-size:11px; }
+  .door .bay{ flex:1; display:flex; flex-direction:column; gap:6px; padding:8px 6px; background:repeating-linear-gradient(180deg, var(--slat1) 0 13px, var(--slat2) 13px 15px); }
+  .door .bay .shut{ margin:auto; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-2); background:var(--tile); padding:3px 9px; border-radius:10px; }
+  .door.busy{ border:0; box-shadow:inset 0 0 0 2px var(--st-door); }
+  .door.busy .dn{ background:var(--st-door); color:#000; } .door.busy .dn small{ color:#3b2c00; }
+  .door.busy .bay{ background:color-mix(in srgb, var(--st-door) 13%, var(--tile)); }
+  .door.over{ background:var(--plane); } .door.over .bay{ background:rgba(60,130,240,.22); }
+  .door .bump{ height:9px; flex:none; background:repeating-linear-gradient(-45deg, #151515 0 7px, #FFC000 7px 14px); }
+  .door .tk{ box-shadow:0 2px 0 rgba(0,0,0,.18); }
+
+  /* the crew board: the list on the left, an area a column */
+  .crew{ display:grid; grid-template-columns:250px minmax(0,1fr); gap:12px; align-items:start; }
+  .areas{ display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:10px; }
+  .area{ background:var(--plane); border-radius:8px; border-top:5px solid var(--ac, var(--axis)); min-height:150px; display:flex; flex-direction:column; }
+  .area.pool{ border-top-color:var(--ink); background:var(--plane); }
+  .area .ah{ display:flex; align-items:center; gap:8px; padding:8px 10px 4px; font-size:16px; }
+  .area .ac{ margin-left:auto; font-size:22px; font-weight:900; font-variant-numeric:tabular-nums; }
+  .area .ab{ padding:4px 8px 8px; display:flex; flex-direction:column; gap:6px; flex:1; }
+  .area.over{ outline:3px dashed var(--blue); outline-offset:-3px; background:rgba(60,130,240,.12); }
+  .area .adrop{ font-size:12px; color:var(--muted); border:2px dashed var(--axis); border-radius:6px; padding:12px 8px; text-align:center; }
+  .area .add{ margin:0 8px 8px; }
+  .addA{ font:inherit; cursor:pointer; border:2px dashed var(--axis); border-top-width:2px; background:transparent; color:var(--ink-2); align-items:center; justify-content:center; gap:4px; font-weight:800; }
+  .addA b{ font-size:30px; line-height:1; }
+  .addA:hover{ border-color:var(--ink-2); color:var(--ink); }
+  .pp{ display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--ring); border-radius:24px; padding:4px 8px 4px 4px; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  .pp .av{ width:32px; height:32px; border-radius:50%; background:#151515; color:#FFC000; font-weight:900; font-size:13px; display:grid; place-items:center; flex:none; }
+  .pp .pn{ min-width:0; line-height:1.2; } .pp .pn b{ display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pp .pn small{ display:block; font-size:11px; color:var(--ink-2); }
+  .pp.sel{ outline:3px solid var(--blue); }
+  .pp.ghost{ position:fixed; z-index:80; pointer-events:none; width:210px; box-shadow:0 8px 24px rgba(0,0,0,.3); }
+  .pp.lift{ opacity:.35; }
+  .rm{ margin-left:auto; border:0; background:var(--crit); color:#fff; width:24px; height:24px; border-radius:50%; font-size:16px; line-height:1; cursor:pointer; flex:none; }
+  .seen{ font-size:12px; color:var(--ink-2); margin:0 8px 8px; } .seen button{ margin:3px 3px 0 0; }
+  @media (max-width:800px){ .crew{ grid-template-columns:minmax(0,1fr); } .areas{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
+
+  /* the put-away staging area, drawn: a taped zone a bin, a square a product */
+  .shead{ display:flex; gap:28px; flex-wrap:wrap; margin:0 0 12px; }
+  .shead div{ font-size:13px; color:var(--ink-2); font-weight:700; } .shead b{ display:block; font-size:30px; color:var(--ink); font-weight:900; font-variant-numeric:tabular-nums; }
+  .shead .bad b{ color:var(--crit); }
+  .smap{ display:flex; flex-wrap:wrap; gap:12px; align-items:stretch; }
+  .zone{ flex:1 1 170px; border:3px dashed #e0b000; border-radius:6px; padding:8px 10px 10px; background:var(--plane); }
+  .zone.big{ flex:5 1 560px; }
+  .zone h3{ margin:0 0 2px; font-size:15px; font-weight:900; display:flex; gap:8px; align-items:baseline; }
+  .zone h3 .ct{ margin-left:auto; font-size:24px; font-variant-numeric:tabular-nums; }
+  .zone .zs{ font-size:12px; color:var(--ink-2); margin:0 0 8px; min-height:15px; }
+  .grp{ display:inline-flex; flex-direction:column; gap:3px; margin:0 12px 10px 0; vertical-align:top; }
+  .grp > small{ font-size:10px; font-weight:800; color:var(--ink-2); font-family:ui-monospace, Consolas, monospace; max-width:220px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pls{ display:flex; flex-wrap:wrap; gap:4px; max-width:226px; }
+  .pl{ width:34px; height:34px; border-radius:5px; border:0; padding:0; cursor:pointer; font:800 11px/1 system-ui, "Segoe UI", sans-serif; display:grid; place-items:center; color:#000; position:relative; box-shadow:inset 0 -4px 0 rgba(0,0,0,.18); }
+  .pl.a0{ background:#c9d6e4; } .pl.a1{ background:#fab219; } .pl.a2{ background:#ec835a; } .pl.a3{ background:#d03b3b; color:#fff; }
+  body.dark .pl.a0{ background:#4a5866; color:#fff; }
+  .pl.why::after{ content:''; position:absolute; top:3px; right:3px; width:8px; height:8px; border-radius:50%; background:#fff; box-shadow:0 0 0 1.5px #000; }
+  .pl:hover, .pl:focus-visible{ outline:3px solid var(--ink); outline-offset:1px; }
+  .slegend{ display:flex; flex-wrap:wrap; gap:16px; margin-top:12px; font-size:12px; font-weight:700; color:var(--ink-2); align-items:center; }
+  .slegend i{ display:inline-block; width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-right:6px; position:relative; }
+  .rsn{ display:grid; gap:6px; margin:8px 0; }
+  .rsn button{ text-align:left; }
+  .rsn button.on{ background:var(--ink); color:var(--surface); border-color:var(--ink); }
+  /* TV: the board, the crew and the staging map on one 1080p screen. Crew and
+     staging sit side by side, and the zones keep their squares small. */
+  body.tv main.wrap{ padding:10px 14px; }
+  body.tv .card{ margin-bottom:10px; padding:10px 14px; }
+  body.tv .ycol{ min-height:170px; }
+  @media (min-width:1500px){
+    body.tv #vFloor{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); column-gap:10px; }
+    body.tv #boardCard{ grid-column:1 / -1; }
+    body.tv .crew{ grid-template-columns:200px minmax(0,1fr); }
+    body.tv .areas{ grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); }
+    body.tv .smap{ flex-wrap:nowrap; gap:8px; }
+    body.tv .zone{ flex:1 1 0; min-width:0; padding:6px 8px 8px; } body.tv .zone.big{ flex:3.2 1 0; }
+    body.tv .zone .zs{ display:none; } body.tv .shead{ margin-bottom:8px; } body.tv .slegend{ margin-top:8px; }
+  }
+  body.tv #crewSub, body.tv #stageSub, body.tv #crewEdit, body.tv .area .add, body.tv .addA, body.tv .rm, body.tv .seen{ display:none !important; }
+  body.tv .pp .pn b{ font-size:18px; } body.tv .area .ah{ font-size:20px; } body.tv .pl{ width:30px; height:30px; font-size:12px; } body.tv .pls{ max-width:200px; } body.tv .shead b{ font-size:26px; }
 </style>
 </head>
 <body>
@@ -216,7 +312,7 @@
   </div>
 
   <div id="vFloor">
-    <section class="card" id="boardCard"><h2>Dock board <span id="boardSub">drag a trailer onto a door; drag it back to the yard to take it off. Tap a stage for its list.</span><span class="r note" id="tvLink"><a href="/receiving/gate" target="_blank">Gate screen</a> &middot; <a href="?tv=1">TV mode</a></span></h2>
+    <section class="card" id="boardCard"><h2>Dock board <span id="boardSub">Drag a trailer onto a door to send it there. Drag it back to the yard if it went to the wrong one.</span><span class="r note" id="tvLink"><a href="/receiving/gate" target="_blank">Gate screen</a> &middot; <a href="?tv=1">TV mode</a></span></h2>
       <div class="flow" id="flow"></div>
       <div class="board">
         <div class="ycol" id="ycol">
@@ -225,6 +321,14 @@
         </div>
         <div class="bdoors" id="bdoors"></div>
       </div>
+    </section>
+
+    <section class="card" id="crewCard"><h2>Who's on what today <span id="crewSub"></span><span class="r"><button class="btn sm quiet" id="crewEdit">Edit the list</button></span></h2>
+      <div class="crew" id="crew"></div>
+    </section>
+
+    <section class="card" id="stageCard"><h2>Put-away staging <span id="stageSub"></span></h2>
+      <div id="smap"></div>
     </section>
 
     <section class="card stagep" id="listCard" data-p="due"><h2>Schedule <span id="listSub"></span></h2>
@@ -239,17 +343,17 @@
       <div id="list"></div>
     </section>
 
-    <section class="card stagep" id="yardCard" data-p="yard" hidden><h2>In the yard and at the doors <span id="yardSub">checked in, not received yet, longest first</span></h2><div id="yard"></div></section>
+    <section class="card stagep" id="yardCard" data-p="yard" hidden><h2>In the yard and at the doors <span id="yardSub">Trucks that have checked in but are not received yet. The longest wait is at the top.</span></h2><div id="yard"></div></section>
 
-    <section class="card stagep" id="dockCard" data-p="dock" hidden><h2>On the dock <span id="dockSub">stock in the receiving area, from the SAP physical stock export</span></h2>
+    <section class="card stagep" id="dockCard" data-p="dock" hidden><h2>On the dock <span id="dockSub">What SAP shows sitting in the receiving area.</span></h2>
       <div id="dock"></div>
     </section>
 
-    <section class="card stagep" id="putCard" data-p="put" hidden><h2>To put away <span>loads received here, and what SAP still shows open</span></h2>
+    <section class="card stagep" id="putCard" data-p="put" hidden><h2>To put away <span>Loads we've received that still need to go to a shelf.</span></h2>
       <div id="putTiles"></div>
       <div class="grid">
         <div><h3 class="sh">Received here, not put away</h3><div id="put"></div></div>
-        <div><h3 class="sh">SAP deliveries received, not put away</h3><div id="putSap"></div><h3 class="sh">Put away in SAP today, by person</h3><div id="sap"></div></div>
+        <div><h3 class="sh">Received in SAP, not put away</h3><div id="putSap"></div><h3 class="sh">Put away in SAP today, by person</h3><div id="sap"></div></div>
       </div>
     </section>
   </div>
@@ -261,16 +365,16 @@
     </div>
     <section class="ktiles" id="tiles"></section>
     <div class="grid">
-      <div><div class="card mchart"><h2>Put away within 2 days of arriving <span>by month, against the 75% target</span></h2><div id="months"></div></div></div>
+      <div><div class="card mchart"><h2>Put away within 2 days of arriving <span>Each month. The target is 75%.</span></h2><div id="months"></div></div></div>
       <div><div class="card"><h2>By carrier <span id="carSub"></span></h2><div id="carriers"></div></div></div>
     </div>
   </div>
 
   <div id="vData" hidden>
-    <div class="card" id="inCard"><h2>Open in SAP <span id="inSub">inbound deliveries from the PRDI export</span></h2>
+    <div class="card" id="inCard"><h2>Open in SAP <span id="inSub">Inbound deliveries from the PRDI list.</span></h2>
       <div id="inbound"></div>
     </div>
-    <div class="card" id="impCard"><h2>Bring data in <span>the truck schedule, or a SAP export, any time</span></h2>
+    <div class="card" id="impCard"><h2>Bring data in <span>Bring in the truck schedule or a SAP export whenever you have a new one.</span></h2>
       <div class="note" id="impNote"></div>
       <div class="note" id="impSap" style="margin-top:6px"></div>
       <div class="top" style="margin:10px 0 0"><input type="file" id="impFile" accept=".xlsx" style="display:none"><button class="btn" id="impBtn">Import a workbook (.xlsx)</button><span class="note" id="impMsg"></span></div>
@@ -315,7 +419,7 @@ function askName(){
   paintWho();
   return n;
 }
-function paintWho(){ $('who').innerHTML = me() ? 'Tapping as <b id="whoName">' + esc(me()) + '</b>' : '<b id="whoName">Set your name</b>'; $('whoName').onclick = askName; }
+function paintWho(){ $('who').innerHTML = me() ? 'Your name: <b id="whoName">' + esc(me()) + '</b>' : '<b id="whoName">Tell us your name</b>'; $('whoName').onclick = askName; }
 
 function toast(t){ const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2200); }
 async function post(path, body, raw){
@@ -340,7 +444,7 @@ function paint(){
   const isToday = DAYK === D.today;
   $('dayTitle').textContent = isToday ? 'Today' : dayName(day0(DAYK));
   $('todayBtn').classList.toggle('on', isToday);
-  board(); stagePanels(); tiles(); list(); hours(); week(); yard(); put(); putSap(); sap(); dock(); inbound(); months(); carriers(); imports();
+  board(); crew(); smap(); stagePanels(); tiles(); list(); hours(); week(); yard(); put(); putSap(); sap(); dock(); inbound(); months(); carriers(); imports();
 }
 
 /* ---- the targets ---- */
@@ -363,8 +467,8 @@ function tiles(){
 /* ---- the day's trucks, each with its next step ---- */
 function list(){
   const ts = D.trucks.filter(t => t.stage !== 'nodata');
-  $('listSub').textContent = ts.length ? ts.length + ' on ' + (DAYK === D.today ? 'today' : dayName(day0(DAYK))) + ', tap one for every step' : '';
-  if(!ts.length){ $('list').innerHTML = '<div class="empty">No trucks booked for this day. Use + Add a truck to put one on.</div>'; return; }
+  $('listSub').textContent = ts.length ? ts.length + ' truck' + (ts.length === 1 ? '' : 's') + ' booked ' + (DAYK === D.today ? 'today' : 'on ' + dayName(day0(DAYK))) + '. Tap one to see every step.' : '';
+  if(!ts.length){ $('list').innerHTML = '<div class="empty">No trucks booked for this day. Tap an hour above, or + Book a truck, to add one.</div>'; return; }
   $('list').innerHTML = '<table class="r"><thead><tr><th>Appt</th><th>Carrier</th><th class="hide-sm">From</th><th class="hide-sm">Trailer / ref</th><th class="hide-sm">Type</th><th>Where it is</th><th></th></tr></thead><tbody>' +
     ts.map(t => { const nx = NEXT[stageKey(t)];
       return '<tr class="pick" data-id="' + t.id + '"><td><b>' + (t.apptTime ? clock(t.apptAt) : '&ndash;') + '</b></td><td><b>' + esc(t.carrier) + '</b></td><td class="hide-sm">' + esc(t.from) + '</td><td class="hide-sm ref">' + esc(t.ref) + '</td><td class="hide-sm">' + modeTxt(t.mode) + '</td><td>' + chip(t) + '</td>' +
@@ -470,12 +574,12 @@ function board(){
   /* the flow, left to right */
   const late = due.filter(t => t.late).length, oldY = yardT.filter(t => t.waitDays > 2).length, slow = D.putaway.filter(t => t.waitDays > 1).length;
   const st = [
-    ['due', 'Due today', due.length, late ? late + ' late' : (isToday ? 'booked, not here yet' : 'today only'), late > 0],
-    ['yard', 'In the yard', yardT.length + noDoor.length, oldY ? oldY + ' over 2 days' : (yardT.length ? 'oldest ' + ageTxt(Math.max(...yardT.map(t => t.waitDays || 0))) : 'empty'), oldY > 0],
-    ['yard', 'At doors', atDoor.length + '<small style="display:inline;font-size:16px"> / ' + D.doors.length + '</small>', calls.length ? calls.length + ' driver' + (calls.length === 1 ? '' : 's') + ' not told yet' : 'unloading now', calls.length > 0],
-    ['dock', 'On the dock', D.dock ? D.dock.rows.length : '&ndash;', D.dock ? (D.dock.unexplained ? D.dock.unexplained + ' stuck, no reason' : D.dock.stuck + ' over a day') : 'no stock export yet', !!(D.dock && D.dock.unexplained)],
-    ['put', 'To put away', D.putaway.length, slow ? slow + ' waiting over a day' : 'received loads', slow > 0]];
-  $('flow').innerHTML = st.map(x => '<button class="fs' + (x[4] ? ' hot' : '') + (STAGEP === x[0] && x[1] !== 'At doors' ? ' on' : '') + '" data-go="' + x[0] + '"><span>' + x[1] + '</span><b>' + x[2] + '</b><small>' + x[3] + '</small></button>').join('');
+    ['due', 'Due today', due.length, late ? late + ' running late' : (due.length ? 'Booked and not here yet' : 'Everyone booked is here'), late > 0, 'due'],
+    ['yard', 'In the yard', yardT.length + noDoor.length, oldY ? oldY + ' waiting over 2 days' : (yardT.length ? 'Longest wait: ' + ageTxt(Math.max(...yardT.map(t => t.waitDays || 0))) : 'Nobody waiting'), oldY > 0, 'yard'],
+    ['yard', 'At the doors', atDoor.length + '<small style="display:inline;font-size:16px"> of ' + D.doors.length + '</small>', calls.length ? calls.length + ' driver' + (calls.length === 1 ? '' : 's') + ' still to be told' : (atDoor.length ? 'Being unloaded' : 'All doors open'), calls.length > 0, 'door'],
+    ['dock', 'On the dock', D.dock ? D.dock.rows.length : '&ndash;', D.dock ? (D.dock.unexplained ? D.dock.unexplained + ' waiting with no reason given' : D.dock.stuck + ' waiting over a day') : 'No stock list brought in yet', !!(D.dock && D.dock.unexplained), 'dock'],
+    ['put', 'To put away', D.putaway.length, slow ? slow + ' waiting over a day' : 'Received and waiting', slow > 0, 'put']];
+  $('flow').innerHTML = st.map(x => '<button class="fs' + (x[4] ? ' hot' : '') + (STAGEP === x[0] && x[1] !== 'At the doors' ? ' on' : '') + '" data-c="' + x[5] + '" data-go="' + x[0] + '"><span>' + x[1] + '</span><b>' + x[2] + '</b><small>' + x[3] + '</small></button>').join('');
   $('flow').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { STAGEP = b.dataset.go; board(); stagePanels(); const el = document.querySelector('.stagep[data-p="' + STAGEP + '"]'); if(el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   const card = (t, kind) => '<div class="tk ' + (kind === 'door' ? 'atd' : kind) + (t.late ? ' late' : '') + (SEL === t.id ? ' sel' : '') + '" data-id="' + t.id + '" data-kind="' + kind + '">' +
     (kind === 'door' ? '' : '<span class="ag">' + (kind === 'due' ? (t.apptTime ? clock(t.apptAt) : '') : ageTxt(t.waitDays) || (t.ev.arrived ? ago(t.ev.arrived.at) : '')) + '</span>') +
@@ -490,9 +594,9 @@ function board(){
     const t = atDoor.find(x => x.door === d);
     const call = t && calls.find(c => c.truck === t.id);
     const nx = t ? NEXT[t.stage] : null;
-    return '<div class="door' + (t ? ' busy' : '') + '" data-door="' + esc(d) + '"><div class="dn">' + esc(d.replace(/^Door\s*/i, '')) + '<small>' + (t ? (t.stage === 'unloading' ? 'unloading' : 'in use') : 'free') + '</small></div>' +
-      (t ? card(t, 'door') + (call ? '<div class="called">Gate not told yet &middot; ' + ago(call.at) + '</div>' : '') +
-        (nx ? '<div class="go"><button class="btn sm' + (nx === 'received' ? ' go' : '') + '" data-next="' + nx + '" data-id="' + t.id + '">' + NEXT_LAB[nx] + '</button></div>' : '') : '') + '</div>';
+    return '<div class="door' + (t ? ' busy' : '') + '" data-door="' + esc(d) + '"><div class="dn">' + esc(d.replace(/^Door\s*/i, '')) + '<small>' + (t ? (t.stage === 'unloading' ? 'Unloading' : 'Truck here') : 'Open') + '</small></div><div class="bay">' +
+      (t ? card(t, 'door') + (call ? '<div class="called">The gate still needs to tell the driver (' + ago(call.at) + ')</div>' : '') +
+        (nx ? '<div class="go"><button class="btn sm' + (nx === 'received' ? ' go' : '') + '" data-next="' + nx + '" data-id="' + t.id + '">' + NEXT_LAB[nx] + '</button></div>' : '') : '') + '</div><div class="bump"></div></div>';
   }).join('');
   $('bdoors').querySelectorAll('button[data-next]').forEach(b => b.onclick = e => { e.stopPropagation(); stepIt(findTruck(b.dataset.id), b.dataset.next); });
   $('boardCard').querySelectorAll('.tk').forEach(el => dragify(el));
@@ -503,7 +607,7 @@ async function dropOn(id, door){
   const t = findTruck(id); SEL = null;
   if(!t){ board(); return; }
   const busy = D.yard.find(x => (x.stage === 'atdoor' || x.stage === 'unloading') && x.door === door && x.id !== id);
-  if(busy){ toast(door + ' is in use: ' + (busy.carrier || 'a truck')); board(); return; }
+  if(busy){ toast(door + ' already has a truck: ' + (busy.carrier || 'someone')); board(); return; }
   try{
     if(!t.ev.arrived) await post('/api/receiving/step', { id, step: 'arrived' });
     if(t.ev.door) await post('/api/receiving/step', { id, step: 'door', undo: true });
@@ -541,7 +645,7 @@ function dragify(el){
       if(!ghost){                      /* a tap */
         if(el.dataset.kind === 'door'){ openTruck(findTruck(id)); return; }
         SEL = SEL === id ? null : id; board();
-        if(SEL) toast('Now tap a free door');
+        if(SEL) toast('Now tap an open door');
         return;
       }
       ghost.remove(); el.classList.remove('lift');
@@ -551,6 +655,150 @@ function dragify(el){
     };
     el.onpointercancel = () => { el.onpointermove = el.onpointerup = null; if(ghost){ ghost.remove(); el.classList.remove('lift'); } if(over) over.classList.remove('over'); };
   };
+}
+
+
+/* ---- who's on what: the crew list on the left, an area a column ---- */
+let CSEL = null, CEDIT = false;
+const AREA_C = ['var(--st-door)', 'var(--st-recv)', 'var(--st-yard)', '#8a5cd6', '#1a9aa0', 'var(--st-dock)', '#c0417a', '#6b7a8a'];
+const initials = n => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+function crew(){
+  const L = D.labor;
+  if(!L){ $('crewCard').hidden = true; return; }
+  const sapN = {};
+  ((D.putawaySap && D.putawaySap.people) || []).forEach(p => { sapN[String(p.name).toUpperCase()] = p.n; });
+  const chipP = p => '<div class="pp' + (CSEL === p.id ? ' sel' : '') + '" data-pid="' + p.id + '"><span class="av">' + esc(initials(p.name)) + '</span><span class="pn"><b>' + esc(p.name) + '</b>' +
+    (p.since ? '<small>Since ' + clock(p.since) + '</small>' : '') + (p.sap && sapN[p.sap] != null ? '<small>' + sapN[p.sap] + ' put away in SAP today</small>' : '') + '</span>' +
+    (CEDIT ? '<button class="rm" data-rm="' + p.id + '" title="Take ' + esc(p.name) + ' off the list" aria-label="Take ' + esc(p.name) + ' off the list">&times;</button>' : '') + '</div>';
+  const free = L.people.filter(p => !p.area);
+  const working = L.people.length - free.length;
+  const known = new Set(L.people.map(p => p.sap).filter(Boolean));
+  const seen = ((D.putawaySap && D.putawaySap.people) || []).map(p => String(p.name).toUpperCase()).filter(n => n && !known.has(n)).slice(0, 10);
+  $('crew').innerHTML = '<div class="area pool" data-area=""><div class="ah"><b>Available</b><span class="ac">' + free.length + '</span></div><div class="ab">' +
+      (free.map(chipP).join('') || '<div class="adrop">' + (L.people.length ? 'Everybody has a job.' : 'Nobody on the list yet. Add your crew below.') + '</div>') + '</div>' +
+      '<button class="btn sm add" id="addPerson">+ Add a person</button>' +
+      (CEDIT && seen.length ? '<div class="seen">Put away in SAP today but not on the list:<br>' + seen.map(n => '<button class="btn sm" data-seen="' + esc(n) + '">+ ' + esc(n) + '</button>').join('') + '</div>' : '') + '</div>' +
+    '<div class="areas">' + L.areas.map((a, i) => { const ps = L.people.filter(p => p.area === a.id);
+      return '<div class="area" data-area="' + esc(a.id) + '" style="--ac:' + AREA_C[i % AREA_C.length] + '"><div class="ah"><b>' + esc(a.name) + '</b><span class="ac">' + ps.length + '</span>' +
+        (CEDIT ? '<button class="rm" data-rma="' + esc(a.id) + '" title="Remove the ' + esc(a.name) + ' area" aria-label="Remove the ' + esc(a.name) + ' area">&times;</button>' : '') + '</div>' +
+        '<div class="ab">' + (ps.map(chipP).join('') || '<div class="adrop">Drag someone here</div>') + '</div></div>'; }).join('') +
+      '<button class="area addA" id="addArea"><b>+</b>Add an area</button></div>';
+  $('crewSub').textContent = !L.people.length ? 'Add the people on shift, then drag each one to the job they are doing.'
+    : working + ' working, ' + free.length + ' available. Drag a name onto a job, or tap the name and then the job.';
+  $('crewEdit').textContent = CEDIT ? 'Done' : 'Edit the list';
+  $('crew').querySelectorAll('.pp').forEach(crewDrag);
+  $('crew').querySelectorAll('.area[data-area]').forEach(el => el.onclick = e => {
+    if(e.target.closest('.pp, button')) return;
+    if(CSEL) assign(CSEL, el.dataset.area);
+  });
+  $('crew').querySelectorAll('[data-rm]').forEach(b => b.onclick = e => { e.stopPropagation(); const p = L.people.find(x => x.id === b.dataset.rm);
+    if(confirm('Take ' + p.name + ' off the list?')) crewOp({ op: 'removePerson', id: p.id }, p.name + ' is off the list'); });
+  $('crew').querySelectorAll('[data-rma]').forEach(b => b.onclick = e => { e.stopPropagation(); const a = L.areas.find(x => x.id === b.dataset.rma);
+    if(confirm('Remove the ' + a.name + ' area? Anyone in it goes back to Available.')) crewOp({ op: 'removeArea', id: a.id }, a.name + ' removed'); });
+  $('crew').querySelectorAll('[data-seen]').forEach(b => b.onclick = () => {
+    const n = prompt('Their name, as people know them (SAP user ' + b.dataset.seen + '):', '');
+    if(n && n.trim()) crewOp({ op: 'addPerson', name: n.trim(), sap: b.dataset.seen }, n.trim() + ' added');
+  });
+  $('addPerson').onclick = () => {
+    const n = (prompt("The person's name:", '') || '').trim(); if(!n) return;
+    const sapId = (prompt('Their SAP user ID, if you want their put-away count to show. You can leave this blank.', '') || '').trim();
+    crewOp({ op: 'addPerson', name: n, sap: sapId }, n + ' added');
+  };
+  $('addArea').onclick = () => { const n = (prompt('Name of the new area (for example Returns, or Cycle count):', '') || '').trim(); if(n) crewOp({ op: 'addArea', name: n }, n + ' added'); };
+}
+$('crewEdit').onclick = () => { CEDIT = !CEDIT; crew(); };
+async function crewOp(body, msg){
+  try{ const r = await post('/api/receiving/labor', body); D.labor = r.labor; CSEL = null; crew(); if(msg) toast(msg); }
+  catch(e){ toast(e.message); }
+}
+function assign(id, area){
+  const p = D.labor.people.find(x => x.id === id), a = D.labor.areas.find(x => x.id === area);
+  if(!p || p.area === area){ CSEL = null; crew(); return; }
+  crewOp({ op: 'assign', id, area }, a ? p.name + ' is on ' + a.name : p.name + ' is available');
+}
+function crewDrag(el){
+  el.onpointerdown = e => {
+    if(e.button || e.target.closest('button')) return;
+    const id = el.dataset.pid, x0 = e.clientX, y0 = e.clientY;
+    let ghost = null, over = null;
+    try{ el.setPointerCapture(e.pointerId); }catch(err){}
+    el.onpointermove = m => {
+      if(!ghost && Math.hypot(m.clientX - x0, m.clientY - y0) < 8) return;
+      if(!ghost){ ghost = el.cloneNode(true); ghost.classList.add('ghost'); document.body.appendChild(ghost); el.classList.add('lift'); }
+      ghost.style.left = (m.clientX - 30) + 'px'; ghost.style.top = (m.clientY - 20) + 'px';
+      const h = document.elementFromPoint(m.clientX, m.clientY), tg = h && h.closest('#crew .area[data-area]');
+      if(tg !== over){ if(over) over.classList.remove('over'); over = tg; if(over) over.classList.add('over'); }
+    };
+    el.onpointerup = () => {
+      el.onpointermove = el.onpointerup = el.onpointercancel = null;
+      if(over) over.classList.remove('over');
+      if(!ghost){ CSEL = CSEL === id ? null : id; crew(); if(CSEL) toast('Now tap the job they are doing'); return; }
+      ghost.remove(); el.classList.remove('lift');
+      if(over) assign(id, over.dataset.area);
+    };
+    el.onpointercancel = () => { el.onpointermove = el.onpointerup = null; if(ghost){ ghost.remove(); el.classList.remove('lift'); } if(over) over.classList.remove('over'); };
+  };
+}
+
+/* ---- the put-away staging area, drawn. A taped zone for each bin and a
+   square for each product, coloured by how long it has been sitting. ---- */
+const ZONE_SAYS = { 'STAGING AREA': 'Just received, waiting to go up', 'DOR1': 'Vendor freight at the dock', 'CUBISCAN': 'Waiting to be measured', 'INV-ADJUST': 'Held for an inventory adjustment', 'OVERFLOW': 'Overflow' };
+const ageBand = d => d == null || d < 1 ? 0 : d < 2 ? 1 : d < 7 ? 2 : 3;
+function smap(){
+  const K = D.dock;
+  if(!K){ $('stageCard').hidden = true; return; }
+  $('stageCard').hidden = false;
+  $('stageSub').textContent = 'From SAP’s physical stock list' + (K.asOf ? ', ' + dayName(K.asOf) + ' at ' + clock(K.asOf) : '') + '. Each square is one product. Tap a square to see it or say why it is still waiting.';
+  const over1 = K.rows.filter(r => r.days >= 1).length, wk = K.rows.filter(r => r.days >= 7).length;
+  const sq = r => '<button class="pl a' + ageBand(r.days) + (r.note ? ' why' : '') + '" data-key="' + esc(r.key) + '" title="' + esc(r.product + ' · ' + r.qty + ' ' + r.uom + ' · ' + (ageTxt(r.days) || '?') + (r.note && r.note.reason ? ' · ' + r.note.reason : '')) + '">' + (r.days ? r.days : '') + '</button>';
+  const zone = b => {
+    const rows = K.rows.filter(r => r.bin === b.bin);
+    const big = rows.length > 12;
+    let body;
+    if(big && document.body.classList.contains('tv')) body = '<div class="pls" style="max-width:none">' + rows.slice().sort((x, y) => (y.days || 0) - (x.days || 0)).map(sq).join('') + '</div>';
+    else if(big){
+      const g = new Map();
+      rows.forEach(r => { const k = r.doc || ''; if(!g.has(k)) g.set(k, []); g.get(k).push(r); });
+      body = Array.from(g.entries()).sort((x, y) => Math.max(...y[1].map(r => r.days || 0)) - Math.max(...x[1].map(r => r.days || 0)))
+        .map(([k, rs]) => '<div class="grp"><small>' + (k ? esc(rs[0].asn || k) : 'No delivery') + ' · ' + rs.length + '</small><div class="pls">' + rs.map(sq).join('') + '</div></div>').join('');
+    }else body = '<div class="pls">' + rows.map(sq).join('') + '</div>';
+    return '<div class="zone' + (big ? ' big' : '') + '"><h3>' + esc(binName(b.bin)) + '<span class="ct">' + rows.length + '</span></h3><div class="zs">' + esc(ZONE_SAYS[b.bin] || '') +
+      (b.oldest ? (ZONE_SAYS[b.bin] ? '. ' : '') + 'Oldest: ' + ageTxt(b.oldest) : '') + '</div>' + body + '</div>';
+  };
+  $('smap').innerHTML = '<div class="shead"><div><b>' + K.rows.length + '</b>in staging</div><div><b>' + over1 + '</b>waiting a day or more</div>' +
+      '<div class="' + (wk ? 'bad' : '') + '"><b>' + wk + '</b>waiting a week or more</div><div class="' + (K.unexplained ? 'bad' : '') + '"><b>' + K.unexplained + '</b>over a day with no reason given</div></div>' +
+    '<div class="smap">' + K.bins.map(zone).join('') + '</div>' +
+    '<div class="slegend"><span><i style="background:#c9d6e4"></i>Came in today</span><span><i style="background:#fab219"></i>1 day</span><span><i style="background:#ec835a"></i>2 to 6 days</span><span><i style="background:#d03b3b"></i>A week or more</span>' +
+    '<span><i style="background:#888"><span style="position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:#fff"></span></i>Someone has said why</span><span>The number is days waiting.</span></div>';
+  $('smap').querySelectorAll('.pl').forEach(b => b.onclick = () => openPallet(b.dataset.key));
+}
+function openPallet(key){
+  const r = D.dock && D.dock.rows.find(x => x.key === key);
+  if(!r) return;
+  OPEN = null;
+  const dr = $('drawer');
+  const cur = r.note ? r.note.reason : '';
+  dr.innerHTML = '<h3>' + esc(r.product) + '<button class="btn sm quiet x" id="xBtn">Close</button></h3><div class="note">' + esc(r.desc) + '</div>' +
+    '<dl class="facts"><dt>Where</dt><dd>' + esc(binName(r.bin)) + '</dd><dt>Quantity</dt><dd>' + (+r.qty).toLocaleString() + ' ' + esc(r.uom) + '</dd>' +
+      '<dt>Received</dt><dd>' + (r.gr ? dayName(r.gr) + ' at ' + clock(r.gr) : 'Not known') + (r.days != null ? ' (' + (r.days ? ageTxt(r.days) + ' ago' : 'today') + ')' : '') + '</dd>' +
+      '<dt>Came in on</dt><dd>' + (r.doc ? '<a href="#" id="plDoc" class="ref">' + esc(r.asn || r.doc) + '</a>' : 'No delivery on record') + '</dd>' +
+      (r.stock ? '<dt>SAP says</dt><dd>' + esc(r.stock) + '</dd>' : '') + '</dl>' +
+    '<h4 style="margin:16px 0 4px">Why is it still here?</h4><div class="rsn">' + D.dock.reasons.map(x => '<button class="btn' + (x === cur ? ' on' : '') + '" data-r="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
+    '<div class="form"><label class="w">Note (optional)<textarea id="plNote" maxlength="300">' + esc(r.note ? r.note.note : '') + '</textarea></label></div>' +
+    '<div class="top"><button class="btn go" id="plSave">Save</button>' + (r.note ? '<button class="btn quiet" id="plClear">Clear the reason</button>' : '') + '</div>' +
+    (r.note ? '<div class="log">Last set by ' + esc(r.note.by || 'someone') + ', ' + dayName(r.note.at) + ' at ' + clock(r.note.at) + '</div>' : '');
+  let pick = cur;
+  dr.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { pick = pick === b.dataset.r ? '' : b.dataset.r; dr.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x.dataset.r === pick)); });
+  const save = async (reason, note) => {
+    try{ await post('/api/receiving/dock', { key: r.key, reason, note }); toast(reason || note ? 'Saved' : 'Cleared'); closeTruck(); await load(); }
+    catch(e){ toast(e.message); }
+  };
+  $('plSave').onclick = () => save(pick, $('plNote').value.trim());
+  if($('plClear')) $('plClear').onclick = () => save('', '');
+  if($('plDoc')) $('plDoc').onclick = e => { e.preventDefault(); openDelivery(r.doc); };
+  $('xBtn').onclick = closeTruck;
+  dr.scrollTop = 0;
+  dr.classList.add('open'); $('scrim').classList.add('open'); dr.setAttribute('aria-hidden', 'false');
 }
 
 /* ---- stock sitting on the dock, with the reason it is there ---- */

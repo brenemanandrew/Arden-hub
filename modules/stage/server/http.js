@@ -382,7 +382,7 @@ class Api {
          program on a PC, and has never been told what the program is. So
          say that first, in the order somebody actually needs it: what this
          is, how to put it on, and what happens once it is there. */
-      return res.end('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arden DC Dashboard - the program</title>' +
+      return res.end('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hubbell Arden Ops Dashboard - the program</title>' +
         '<link rel="stylesheet" href="/web/board2.css"><style>.wrap{max-width:760px;margin:0 auto;padding:22px 24px 44px}h1{font-size:23px;margin:0 0 6px}' +
         'h2{font-size:15px;margin:26px 0 8px;letter-spacing:.02em}p{font-size:14px;color:var(--ink-2);line-height:1.6;margin:0 0 10px}' +
         '.lede{font-size:15px}.box{background:var(--tile);border:1px solid var(--ring);border-radius:8px;padding:16px 18px;margin:14px 0}' +
@@ -390,7 +390,7 @@ class Api {
         '.big{display:inline-block;font:inherit;font-weight:800;font-size:16px;padding:12px 18px;border-radius:8px;background:var(--amber);color:#000;text-decoration:none}' +
         '.kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:14px}.kv b{color:var(--ink-2)}code{font-size:12px}</style></head><body>' +
         '<div class="bar" data-page="deploy" data-sub="Deploy"></div><main class="wrap">' +
-        '<h1>Arden DC Dashboard, ready to install</h1>' +
+        '<h1>Hubbell Arden Ops Dashboard, ready to install</h1>' +
         '<p class="lede">This is the program itself, packaged for the one PC that sits beside SAP. If you only want to look at the board, you do not need anything from this page.</p>' +
 
         '<div class="box">' + (newest
@@ -400,7 +400,7 @@ class Api {
           : '<p><b>No build is staged here.</b> Deploying with <code>tools\\deploy-cloud.cmd</code> builds the zip and puts it in the image; a plain <code>fly deploy</code> leaves this page with nothing to hand out.</p>') + '</div>' +
 
         '<h2>What it is</h2>' +
-        '<p>Every screen in Arden DC Dashboard is served by one program on one PC. That PC is signed in to SAP, takes the staging, order and task exports out of it every minute or so, works the board out from them, and hands it to whatever asks: the TVs on the floor, a phone in somebody\'s pocket, and ' + (this.app.cloudMode ? 'this copy, which is how the board is read from outside the building' : 'the copy on the internet, which is how the board is read from outside the building') + '.</p>' +
+        '<p>Every screen in Hubbell Arden Ops Dashboard is served by one program on one PC. That PC is signed in to SAP, takes the staging, order and task exports out of it every minute or so, works the board out from them, and hands it to whatever asks: the TVs on the floor, a phone in somebody\'s pocket, and ' + (this.app.cloudMode ? 'this copy, which is how the board is read from outside the building' : 'the copy on the internet, which is how the board is read from outside the building') + '.</p>' +
         '<p>The zip above is that program, with everything it needs inside it. There is nothing to install, no database, and nothing to set up on the network.</p>' +
 
         '<h2>Putting it on a PC</h2>' +
@@ -496,6 +496,7 @@ class Api {
         else if(p === '/api/receiving/doors') r = R.setDoors(v.doors);
         else if(p === '/api/receiving/dock') r = R.setDockNote(v.key, v.reason, v.note, by);
         else if(p === '/api/receiving/ack') r = R.ackCall(v.id, by);
+        else if(p === '/api/receiving/labor') r = R.labor(String(v.op || ''), v, by);
         else return this.json(res, { error: 'no such route' }, 404);
         this.broadcast('receiving', { v: R.version });
         return this.json(res, Object.assign({ ok: true }, r));
@@ -1119,7 +1120,7 @@ class Api {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-      '<title>Arden DC Dashboard</title><style>' +
+      '<title>Hubbell Arden Ops Dashboard</title><style>' +
       'html,body{height:100%;margin:0;background:#0b0b0b;color:#fff;' +
         'font:16px/1.4 "Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}' +
       'form{width:min(92vw,420px);text-align:center}' +
@@ -1132,11 +1133,11 @@ class Api {
       'button{margin-top:12px;background:#FFC000;color:#000;font-weight:800;border-color:#FFC000;cursor:pointer}' +
       'small{display:block;margin-top:22px;color:#6f6f6f;font-size:12px;line-height:1.6}' +
       '</style></head><body><form method="POST" action="/login">' +
-      '<h1>STAGING LANE <b>HEALTH</b></h1>' +
-      (wrong ? '<p class="bad">That password was not right. Try again.</p>' : '<p>Enter the viewer password to open the board.</p>') +
+      '<h1>HUBBELL ARDEN OPS <b>DASHBOARD</b></h1>' +
+      (wrong ? '<p class="bad">That password was not right. Try again.</p>' : '<p>Enter the viewer password to open the dashboard.</p>') +
       '<input type="password" name="pw" autocomplete="current-password" autofocus placeholder="Password" enterkeyhint="go">' +
       '<input type="hidden" name="next" value="' + esc(next) + '">' +
-      '<button type="submit">Open the board</button>' +
+      '<button type="submit">Open the dashboard</button>' +
       '<small>On a TV, bookmark the address with <b>?key=</b> and the password on the end ' +
       'and it will never ask again.</small>' +
       '</form></body></html>');

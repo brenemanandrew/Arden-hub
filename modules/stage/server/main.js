@@ -70,7 +70,7 @@ function pruneLogs(dir){
 async function main(){
   const cfg = new Config(process.argv.slice(2));
   const log = makeLogger(cfg.dataDir);
-  log('Arden DC Dashboard v' + VERSION + ' starting');
+  log('Hubbell Arden Ops Dashboard v' + VERSION + ' starting');
   log('data dir   ' + cfg.dataDir);
   log('report dir ' + cfg.get().reportDir);
 

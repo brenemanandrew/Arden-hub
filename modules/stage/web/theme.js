@@ -70,7 +70,7 @@
         '<a href="' + i[0] + '"' + (i[2] === page ? ' class="on"' : '') + (i[4] === 'host' ? ' data-host-only' : '') + '>' + i[1] + '<small>' + i[3] + '</small></a>').join('')).join('<hr>');
     bar.innerHTML =
       '<a href="/" class="logo-link" title="Home"><img class="logo" src="/web/logo.png" alt="Hubbell"></a>' +
-      '<div class="title" id="title">ARDEN DC <b>DASHBOARD</b></div>' +
+      '<div class="title" id="title">HUBBELL ARDEN OPS <b>DASHBOARD</b></div>' +
       '<div class="sub" id="zoneName">' + (d.sub || '') + '</div>' +
       ('feed' in d ? '<div class="feed" id="feed"><span class="d"></span><span id="feedText">connecting</span></div>' : '') +
       ('key' in d ? '<div id="key"></div>' : '') +

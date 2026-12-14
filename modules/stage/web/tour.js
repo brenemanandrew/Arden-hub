@@ -140,11 +140,13 @@
       { sel: '#printBtn', title: 'Print', text: 'Prints the document on its own, without the bar.' }
     ],
     receiving: [
-      { sel: '#flow', title: 'The flow', text: 'Left to right: due today, in the yard, at the doors, on the dock, to put away. A stage turns amber when something there needs somebody. Tap a stage to open its list underneath the board.' },
-      { sel: '#boardCard', title: 'The dock board', text: 'The yard on the left, the doors 9 to 1 the way they run from the yard. Drag a trailer onto a door (or tap it, then tap the door); the gate screen tells the guard which door to send the driver to. Drag it back to the yard to take it off.' },
-      { sel: '#listCard', title: 'The schedule', text: 'The week, and the day hour by hour. Tap a free hour to book a truck then, or a day to see it.' },
-      { sel: '#addBtn', title: 'Book a truck', text: 'Book a new appointment: day, time, carrier, where it ships from, the trailer or container number.' },
-      { sel: '#views', title: 'Three views', text: 'Floor is the board. How we are doing has the targets, the months and the carriers. SAP and data has the open SAP deliveries and the import for the workbook and SAP exports.' }
+      { sel: '#flow', title: 'The flow', text: 'Trucks move left to right: due today, in the yard, at the doors, on the dock, then put away. A stage shows its warning in red when something there needs someone. Tap a stage to open its list further down the page.' },
+      { sel: '#boardCard', title: 'The dock board', text: 'The yard is on the left and the doors run 9 to 1, the way they look from the yard. Drag a trailer onto a door, or tap it and then tap the door. The gate screen then tells the guard which door to send the driver to. Drag it back to the yard if it went to the wrong door.' },
+      { sel: '#crewCard', title: "Who's on what", text: 'Everyone on shift starts in Available. Drag each person to the job they are doing, or tap their name and then the job. Add people and areas with the + buttons. Everyone goes back to Available at the start of each day.' },
+      { sel: '#stageCard', title: 'Put-away staging', text: 'Each square is one product sitting in staging, coloured by how long it has waited. Tap a square to see what it is and to say why it has not gone up yet. A white dot means someone already has.' },
+      { sel: '#listCard', title: 'The schedule', text: 'The week, and today hour by hour. Tap a free hour to book a truck for that time, or tap a day to see it.' },
+      { sel: '#addBtn', title: 'Book a truck', text: 'Book a new appointment: the day, the time, the carrier, where it ships from, and the trailer or container number.' },
+      { sel: '#views', title: 'Three views', text: "Floor is what you see now. How we're doing has the targets, the months and the carriers. SAP and data has the open SAP deliveries and the place to bring in the workbook and SAP exports." }
     ],
     replen: [
       { sel: '#tiles', title: 'Replenishment today', text: 'Replens done and still open today, read from the same warehouse task export as the picks.' },

@@ -201,7 +201,7 @@ class Eos {  constructor(app, log){
     if(totals.util != null && totals.util < st.prodFloor) watch.push('Crew productive time ' + totals.util + '% against a floor of ' + st.prodFloor + '%');
     if(bottom.length && bottom[0].pct != null && bottom[0].pct < 50) watch.push(bottom.filter(p => p.pct < 50).length + ' pickers under half of standard for the week');
     return {
-      title: s.title || 'Arden DC Dashboard', week: wk, generatedAt: Date.now(), why, dayHours: dh, prodFloor: st.prodFloor,
+      title: s.title || 'Hubbell Arden Ops Dashboard', week: wk, generatedAt: Date.now(), why, dayHours: dh, prodFloor: st.prodFloor,
       totals, byDay: worked.length ? byDay.filter(r => r.picks > 0 || r.orders) : byDay, areas: areaList, top, bottom, ranked: ranked.length, watch,
       footnote: 'picks, lines and rates from the task export by confirmation day; orders shipped from the staging log; standards from Pick Standards'
     };
@@ -277,7 +277,7 @@ class Eos {  constructor(app, log){
     if(exc.hospital) watch.push(exc.hospital + ' orders with a tote in problem solve');
     if(tasks && tasks.open){ const worst = areas.slice().sort((x, y) => y.open - x.open)[0]; if(worst) watch.push(tasks.open + ' pick tasks left open, most in ' + worst.area + ' (' + worst.open + ')'); }
     return {
-      title: s.title || 'Arden DC Dashboard', shift: win, generatedAt: Date.now(), why,
+      title: s.title || 'Hubbell Arden Ops Dashboard', shift: win, generatedAt: Date.now(), why,
       lines, picks: { confirmed: tasks ? tasks.confirmed : (crew.picks || null), open: tasks ? tasks.open : null, note: picksNote },
       staging, areas, crew, top, bottom, minorCount: (rep.minor || []).length + (people.length - ranked.length), watch, notes: notes || [],
       footnote: 'lines from the ' + lines.source + '; picks and rates from the task export; standards from Pick Standards'
