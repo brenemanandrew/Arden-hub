@@ -145,8 +145,18 @@
   .door .called{ font-size:11px; font-weight:800; color:#8a5a00; } body.dark .door .called{ color:var(--warn); }
   @media (max-width:1100px){ .bdoors{ grid-template-columns:repeat(3, minmax(0,1fr)); } .door{ min-height:120px; } }
   @media (max-width:700px){ .flow{ grid-template-columns:repeat(2, minmax(0,1fr)); } .fs:not(:last-child)::after{ display:none; } .board{ grid-template-columns:minmax(0,1fr); } .ycol{ min-height:0; } }
+  .flow .fs.on{ outline:3px solid var(--ink); outline-offset:-3px; }
+  .sh{ font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:12px 0 6px; }
+  .hours{ display:grid; grid-template-columns:repeat(13, minmax(0,1fr)); gap:4px; margin:10px 0 12px; }
+  .hours button{ font:inherit; font-size:12px; border:1px dashed var(--axis); background:var(--tile); color:var(--ink-2); border-radius:6px; padding:6px 2px; min-height:54px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .hours button b{ font-size:13px; color:var(--ink); }
+  .hours button.has{ border-style:solid; border-color:var(--st-yard); background:rgba(42,120,214,.10); }
+  .hours button.now{ outline:2px solid var(--st-late); }
+  .hours button i{ font-style:normal; font-size:11px; font-weight:800; }
+  @media (max-width:640px){ main > .top{ flex-wrap:wrap; } #views{ order:5; width:100%; display:flex; } #views button{ flex:1; padding:8px 4px; } }
+  @media (max-width:700px){ .hours{ grid-template-columns:repeat(7, minmax(0,1fr)); } }
   /* TV mode: only the board, big, no menus */
-  body.tv .bar, body.tv main > :not(#attention):not(#boardCard), body.tv #tvLink, body.tv #boardSub{ display:none !important; }
+  body.tv .bar, body.tv main > .top, body.tv .stagep, body.tv #vPerf, body.tv #vData, body.tv #tvLink, body.tv #boardSub{ display:none !important; }
   body.tv main{ max-width:none; }
   body.tv .fs b{ font-size:44px; } body.tv .tk{ font-size:16px; } body.tv .tk b{ font-size:18px; } body.tv .door .dn{ font-size:20px; } body.tv .door{ min-height:300px; }
   .binseg{ flex-wrap:wrap; }
@@ -198,68 +208,74 @@
 <div class="bar" data-page="receiving" data-sub="Receiving"></div>
 <main class="wrap">
   <div class="top">
-    <h1 id="dayTitle">Receiving</h1>
-    <div class="seg"><button id="prevDay" aria-label="Day before">&#8249;</button><button id="todayBtn">Today</button><button id="nextDay" aria-label="Day after">&#8250;</button></div>
+    <h1>Receiving</h1>
+    <div class="seg" id="views"><button data-v="floor" class="on">Floor</button><button data-v="perf">How we're doing</button><button data-v="data">SAP and data</button></div>
     <div class="grow"></div>
     <div class="who" id="who"></div>
-    <button class="btn go" id="addBtn">+ Add a truck</button>
+    <button class="btn go" id="addBtn">+ Book a truck</button>
   </div>
-  <section class="attention" id="attention" hidden></section>
 
-  <section class="card" id="boardCard"><h2>Dock board <span id="boardSub">drag a trailer onto a door; drag it back to the yard to take it off</span><span class="r note" id="tvLink"><a href="/receiving/gate" target="_blank">Gate screen</a> &middot; <a href="?tv=1">TV mode</a></span></h2>
-    <div class="flow" id="flow"></div>
-    <div class="board">
-      <div class="ycol" id="ycol">
-        <div class="ylab">In the yard <b id="yN"></b></div><div id="byard"></div>
-        <div class="ylab">Due today, not here yet <b id="dN"></b></div><div id="bdue"></div>
+  <div id="vFloor">
+    <section class="card" id="boardCard"><h2>Dock board <span id="boardSub">drag a trailer onto a door; drag it back to the yard to take it off. Tap a stage for its list.</span><span class="r note" id="tvLink"><a href="/receiving/gate" target="_blank">Gate screen</a> &middot; <a href="?tv=1">TV mode</a></span></h2>
+      <div class="flow" id="flow"></div>
+      <div class="board">
+        <div class="ycol" id="ycol">
+          <div class="ylab">In the yard <b id="yN"></b></div><div id="byard"></div>
+          <div class="ylab">Due today, not here yet <b id="dN"></b></div><div id="bdue"></div>
+        </div>
+        <div class="bdoors" id="bdoors"></div>
       </div>
-      <div class="bdoors" id="bdoors"></div>
-    </div>
-  </section>
+    </section>
 
-  <div class="top" style="margin-bottom:6px">
-    <div class="note" id="kpiNote">Targets</div><div class="grow"></div>
-    <div class="seg" id="kpiWin"><button data-d="7">7 days</button><button data-d="30" class="on">30 days</button><button data-d="90">90 days</button><button data-d="365">Year</button></div>
-  </div>
-  <section class="ktiles" id="tiles"></section>
-
-  <div class="grid">
-    <div>
-      <div class="card" id="doorCard"><h2>Doors <span id="doorSub">appointments and trucks at a door</span></h2>
-        <div class="tl" id="timeline"></div>
-        <div class="legend" id="legend"></div>
+    <section class="card stagep" id="listCard" data-p="due"><h2>Schedule <span id="listSub"></span></h2>
+      <div class="top" style="margin:0 0 10px">
+        <div class="seg"><button id="prevDay" aria-label="Day before">&#8249;</button><button id="todayBtn">Today</button><button id="nextDay" aria-label="Day after">&#8250;</button></div>
+        <b id="dayTitle" style="font-size:18px"></b>
+        <div class="grow"></div>
+        <button class="btn go" id="bookBtn">+ Book a truck</button>
       </div>
-      <div class="card" id="listCard"><h2>Trucks <span id="listSub"></span></h2><div id="list"></div></div>
-      <div class="card"><h2>Next 7 days <span>tap a day to see it</span></h2><div class="week" id="week"></div></div>
+      <div class="week" id="week"></div>
+      <div class="hours" id="hours"></div>
+      <div id="list"></div>
+    </section>
+
+    <section class="card stagep" id="yardCard" data-p="yard" hidden><h2>In the yard and at the doors <span id="yardSub">checked in, not received yet, longest first</span></h2><div id="yard"></div></section>
+
+    <section class="card stagep" id="dockCard" data-p="dock" hidden><h2>On the dock <span id="dockSub">stock in the receiving area, from the SAP physical stock export</span></h2>
+      <div id="dock"></div>
+    </section>
+
+    <section class="card stagep" id="putCard" data-p="put" hidden><h2>To put away <span>loads received here, and what SAP still shows open</span></h2>
+      <div id="putTiles"></div>
+      <div class="grid">
+        <div><h3 class="sh">Received here, not put away</h3><div id="put"></div></div>
+        <div><h3 class="sh">SAP deliveries received, not put away</h3><div id="putSap"></div><h3 class="sh">Put away in SAP today, by person</h3><div id="sap"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="vPerf" hidden>
+    <div class="top" style="margin-bottom:6px">
+      <div class="note" id="kpiNote">Targets</div><div class="grow"></div>
+      <div class="seg" id="kpiWin"><button data-d="7">7 days</button><button data-d="30" class="on">30 days</button><button data-d="90">90 days</button><button data-d="365">Year</button></div>
     </div>
-    <div>
-      <div class="card" id="yardCard"><h2>In the yard <span id="yardSub">checked in, not received yet, longest first</span></h2><div id="yard"></div></div>
-      <div class="card" id="putCard"><h2>Waiting for put away <span>received, not put away</span></h2><div id="put"></div></div>
-      <div class="card" id="sapCard"><h2>Put away in SAP today <span>PTWY and DPUT tasks from the task export</span></h2><div id="sap"></div></div>
+    <section class="ktiles" id="tiles"></section>
+    <div class="grid">
+      <div><div class="card mchart"><h2>Put away within 2 days of arriving <span>by month, against the 75% target</span></h2><div id="months"></div></div></div>
+      <div><div class="card"><h2>By carrier <span id="carSub"></span></h2><div id="carriers"></div></div></div>
     </div>
   </div>
 
-  <div class="card" id="dockCard"><h2>On the dock <span id="dockSub">stock in the receiving area, from the SAP physical stock export</span></h2>
-    <div id="dock"></div>
-  </div>
-
-  <div class="card" id="inCard"><h2>Open in SAP <span id="inSub">inbound deliveries from the PRDI export</span></h2>
-    <div id="inbound"></div>
-  </div>
-
-  <div class="grid">
-    <div>
-      <div class="card mchart"><h2>Put away within 2 days of arriving <span>by month, against the 75% target</span></h2><div id="months"></div></div>
+  <div id="vData" hidden>
+    <div class="card" id="inCard"><h2>Open in SAP <span id="inSub">inbound deliveries from the PRDI export</span></h2>
+      <div id="inbound"></div>
     </div>
-    <div>
-      <div class="card"><h2>By carrier <span id="carSub"></span></h2><div id="carriers"></div></div>
+    <div class="card" id="impCard"><h2>Bring data in <span>the truck schedule, or a SAP export, any time</span></h2>
+      <div class="note" id="impNote"></div>
+      <div class="note" id="impSap" style="margin-top:6px"></div>
+      <div class="top" style="margin:10px 0 0"><input type="file" id="impFile" accept=".xlsx" style="display:none"><button class="btn" id="impBtn">Import a workbook (.xlsx)</button><span class="note" id="impMsg"></span></div>
+      <div class="note" style="margin-top:8px">Takes any of these: the truck schedule workbook; the <b>/SCWM/PRDI</b> delivery list (Export &rarr; Spreadsheet); the <b>/SCWM/MON</b> Inbound Delivery Item list; or the <b>/SCWM/MON</b> Physical Stock list (only the dock is kept). It works out which one it is. SAP exports replace the last one; nothing is sent to SAP.</div>
     </div>
-  </div>
-  <div class="card" id="impCard"><h2>Bring data in <span>the truck schedule, or a SAP export, any time</span></h2>
-    <div class="note" id="impNote"></div>
-    <div class="note" id="impSap" style="margin-top:6px"></div>
-    <div class="top" style="margin:10px 0 0"><input type="file" id="impFile" accept=".xlsx" style="display:none"><button class="btn" id="impBtn">Import a workbook (.xlsx)</button><span class="note" id="impMsg"></span></div>
-    <div class="note" style="margin-top:8px">Takes any of three: the truck schedule workbook; the <b>/SCWM/PRDI</b> delivery list (Export &rarr; Spreadsheet); the <b>/SCWM/MON</b> Inbound Delivery Item list; or the <b>/SCWM/MON</b> Physical Stock list (only the dock is kept). It works out which one it is. SAP exports replace the last one; nothing is sent to SAP.</div>
   </div>
 </main>
 
@@ -318,28 +334,13 @@ async function load(){
   paint();
   if(OPEN && $('drawer').classList.contains('open') && !$('fDay')){ const t = findTruck(OPEN); if(t) openTruck(t, true); }
 }
-function findTruck(id){ return D.trucks.concat(D.yard, D.putaway).find(t => t.id === id) || null; }
+function findTruck(id){ return D.trucks.concat(D.todays || [], D.yard, D.putaway).find(t => t.id === id) || null; }
 
 function paint(){
   const isToday = DAYK === D.today;
-  $('dayTitle').textContent = isToday ? 'Receiving today' : 'Receiving ' + dayName(day0(DAYK));
+  $('dayTitle').textContent = isToday ? 'Today' : dayName(day0(DAYK));
   $('todayBtn').classList.toggle('on', isToday);
-  attention(); board(); tiles(); timeline(); list(); week(); yard(); put(); sap(); dock(); inbound(); months(); carriers(); imports();
-}
-
-/* ---- what needs somebody ---- */
-function attention(){
-  const rows = [];
-  const late = D.trucks.filter(t => t.late);
-  if(late.length) rows.push(['bad', late.length + (late.length === 1 ? ' truck is' : ' trucks are') + ' over 2 hours past the appointment', late.map(t => esc(t.carrier) + ' ' + clock(t.apptAt)).join(', '), 'listCard']);
-  const old = D.yard.filter(t => t.waitDays > 2);
-  if(old.length) rows.push(['bad', old.length + ' trailer' + (old.length === 1 ? ' has' : 's have') + ' been in the yard more than 2 days', 'oldest ' + ageTxt(old[0].waitDays) + ': ' + esc(old[0].carrier) + ' ' + esc(old[0].ref), 'yardCard']);
-  if(D.dock && D.dock.unexplained) rows.push(['warn', D.dock.unexplained + ' item' + (D.dock.unexplained === 1 ? ' has' : 's have') + ' been on the dock more than a day with no reason given', 'pick a reason so leads can see what is holding it', 'dockCard']);
-  const slow = D.putaway.filter(t => t.waitDays > 1);
-  if(slow.length) rows.push(['warn', slow.length + ' load' + (slow.length === 1 ? ' was' : 's were') + ' received more than a day ago and not put away', '', 'putCard']);
-  const el = $('attention');
-  el.hidden = !rows.length;
-  el.innerHTML = rows.map(r => '<div class="att ' + r[0] + '"><div class="att-t">' + r[1] + (r[2] ? '<small>' + r[2] + '</small>' : '') + '</div><a class="att-go" href="#' + r[3] + '">Show</a></div>').join('');
+  board(); stagePanels(); tiles(); list(); hours(); week(); yard(); put(); putSap(); sap(); dock(); inbound(); months(); carriers(); imports();
 }
 
 /* ---- the targets ---- */
@@ -357,50 +358,6 @@ function tiles(){
                     : 'right now &middot; target ' + x.target + ' or fewer';
     return '<div class="tile"><div class="lab">' + esc(x.label) + '</div><div class="val">' + (v == null ? '&ndash;' : v + (pct ? '<small>%</small>' : '')) + '</div>' + meter + '<div class="sub">' + status + '<span>' + sub + '</span></div></div>';
   }).join('');
-}
-
-/* ---- the doors, across the day ---- */
-function timeline(){
-  const d0 = day0(DAYK);
-  const ts = D.trucks.filter(t => t.stage !== 'nodata');
-  let h0 = 6, h1 = 18;
-  ts.forEach(t => { const h = (t.apptAt - d0) / 3600000; if(h >= 0 && h < 24){ h0 = Math.min(h0, Math.floor(h)); h1 = Math.max(h1, Math.ceil(h) + 1); } });
-  const span = (h1 - h0) * 3600000, x = ms => Math.max(0, Math.min(100, (ms - d0 - h0 * 3600000) / span * 100));
-  const now = Date.now();
-  const rows = D.doors.map(n => ({ name: n, list: [] })).concat([{ name: 'No door yet', sub: 'scheduled or in the yard', list: [] }]);
-  ts.forEach(t => {
-    const atDoor = t.door && (t.ev.door || t.ev.unload || t.ev.received || t.ev.putaway);
-    const row = (atDoor && rows.find(r => r.name === t.door)) || rows[rows.length - 1];
-    const start = (t.ev.door && !t.ev.door.dayOnly && keyOf(t.ev.door.at) === DAYK) ? t.ev.door.at : t.apptAt;
-    let end = start + 2 * 3600000;      /* an unload takes about two hours */
-    const fin = t.ev.received && !t.ev.received.dayOnly ? t.ev.received.at : null;
-    if(fin && fin > start) end = fin;
-    else if((t.stage === 'atdoor' || t.stage === 'unloading') && DAYK === D.today) end = Math.max(start + 2 * 3600000, now);
-    row.list.push({ t, a: x(start), b: Math.max(x(end), x(start) + 8) });
-  });
-  /* blocks that overlap in one row get a lane each */
-  rows.forEach(r => { const lanes = []; r.list.sort((p, q) => p.a - q.a).forEach(b => { let i = lanes.findIndex(e => e <= b.a); if(i < 0){ i = lanes.length; lanes.push(0); } lanes[i] = b.b + .3; b.lane = i; }); r.lanes = Math.max(1, lanes.length); });
-  let hrs = '';
-  for(let h = h0; h <= h1; h++) hrs += '<span style="left:' + ((h - h0) / (h1 - h0) * 100) + '%">' + ((h % 12) || 12) + (h < 12 ? 'a' : 'p') + '</span>';
-  let grid = '';
-  for(let h = h0; h <= h1; h++) grid += '<div class="tl-grid" style="left:' + ((h - h0) / (h1 - h0) * 100) + '%"></div>';
-  const nowX = DAYK === D.today ? x(now) : null;
-  $('timeline').innerHTML = '<div class="tl-in"><div class="tl-hours"><div></div><div>' + hrs + '</div></div>' +
-    rows.map(r => {
-      const busy = r.list.some(b => b.t.stage === 'atdoor' || b.t.stage === 'unloading');
-      return '<div class="tl-row"><div class="tl-name">' + esc(r.name) + '<small>' + (r.sub || (busy ? 'in use' : 'free')) + '</small></div>' +
-        '<div class="tl-lane" style="height:' + (r.lanes * 40 + 6) + 'px">' + grid + (nowX != null && nowX > 0 && nowX < 100 ? '<div class="tl-now" style="left:' + nowX + '%"></div>' : '') +
-        r.list.map(b => '<div class="blk ' + stageKey(b.t) + '" data-id="' + b.t.id + '" style="left:' + b.a + '%;width:calc(' + (b.b - b.a) + '% - 3px);top:' + (4 + b.lane * 40) + 'px" title="' +
-          esc(b.t.carrier + ' ' + b.t.ref + ', ' + STAGE[stageKey(b.t)] + ', appointment ' + clock(b.t.apptAt)) + '"><b>' + esc(b.t.carrier || 'Truck') + ' &middot; ' + clock(b.t.apptAt) + '</b><small>' + STAGE[stageKey(b.t)] + ' &middot; ' + esc(b.t.ref) + '</small></div>').join('') +
-        '</div></div>';
-    }).join('') + '</div>';
-  $('timeline').querySelectorAll('.blk').forEach(el => el.onclick = () => openTruck(findTruck(el.dataset.id)));
-  /* on a narrow screen, start the doors scrolled to the hour that matters */
-  const tl = $('timeline');
-  if(tl.scrollWidth > tl.clientWidth && !tl.dataset.placed){ tl.dataset.placed = '1'; const f = nowX != null ? nowX / 100 : 0.3; tl.scrollLeft = Math.max(0, 96 + f * (tl.scrollWidth - 96) - tl.clientWidth / 2); }
-  const at = D.trucks.filter(t => t.stage === 'atdoor' || t.stage === 'unloading').length;
-  $('doorSub').textContent = D.doors.length + ' doors, ' + at + ' in use' + (DAYK === D.today ? ' now' : '');
-  $('legend').innerHTML = ['scheduled', 'late', 'yard', 'unloading', 'received', 'done'].map(k => '<span class="chip ' + k + '"><i></i>' + STAGE[k] + '</span>').join('');
 }
 
 /* ---- the day's trucks, each with its next step ---- */
@@ -458,26 +415,68 @@ function sap(){
       top.map(p => '<tr><td><b>' + esc(p.name) + '</b></td><td class="n">' + p.n + '</td><td class="n">' + (p.first != null ? clock(day0(D.today) + p.first * 3600000) + ' - ' + clock(day0(D.today) + p.last * 3600000) : '') + '</td></tr>').join('') + '</tbody></table>' : '<div class="empty">No put away confirmed today yet.</div>');
 }
 
+/* ---- one stage's list at a time under the board; and the three views ---- */
+let STAGEP = 'due';
+function stagePanels(){ document.querySelectorAll('.stagep').forEach(el => el.hidden = el.dataset.p !== STAGEP); }
+let VIEW = 'floor';
+function showView(v){
+  VIEW = v;
+  $('vFloor').hidden = v !== 'floor'; $('vPerf').hidden = v !== 'perf'; $('vData').hidden = v !== 'data';
+  $('views').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  try{ history.replaceState(null, '', v === 'floor' ? location.pathname + location.search : '#' + v); }catch(e){}
+}
+$('views').querySelectorAll('button').forEach(b => b.onclick = () => showView(b.dataset.v));
+if(/^#(perf|data)$/.test(location.hash)) showView(location.hash.slice(1));
+
+/* the day's hours, 6 AM to 6 PM: what is booked in each, tap one to book a truck then */
+function hours(){
+  const d0 = day0(DAYK), now = Date.now();
+  let h = '';
+  for(let hr = 6; hr <= 18; hr++){
+    const list = D.trucks.filter(t => t.apptTime && new Date(t.apptAt).getHours() === hr && t.stage !== 'moved');
+    const isNow = DAYK === D.today && new Date(now).getHours() === hr;
+    h += '<button data-h="' + hr + '" class="' + (list.length ? 'has' : '') + (isNow ? ' now' : '') + '" title="' + (list.length ? esc(list.map(t => t.carrier + ' ' + t.ref).join(', ')) : 'Book a truck at ' + ((hr % 12) || 12) + (hr < 12 ? ' AM' : ' PM')) + '">' +
+      '<b>' + ((hr % 12) || 12) + (hr < 12 ? 'a' : 'p') + '</b>' + (list.length ? '<i>' + list.length + ' truck' + (list.length === 1 ? '' : 's') + '</i>' : '<i>+</i>') + '</button>';
+  }
+  $('hours').innerHTML = h;
+  $('hours').querySelectorAll('button').forEach(b => b.onclick = () => editTruck(null, d0 + (+b.dataset.h) * 3600000));
+}
+
+/* the put away stage: loads received here, SAP deliveries still open, and SAP's put away today */
+function putSap(){
+  const S = D.sap, ps = D.putawaySap;
+  const list = S ? S.list.filter(d => d.state === 'putaway') : [];
+  $('putTiles').innerHTML = '<div class="ktiles" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 6px">' +
+    '<div class="tile"><div class="lab">Received here, not put away</div><div class="val">' + D.putaway.length + '</div><div class="sub"><span>' + (D.putaway.filter(t => t.waitDays > 1).length) + ' over a day</span></div></div>' +
+    '<div class="tile"><div class="lab">SAP deliveries not put away</div><div class="val">' + (S ? S.vendor.putaway : '&ndash;') + '</div><div class="sub"><span>' + (S && S.hasLines ? S.vendor.putawayLines + ' lines' : 'from the PRDI export') + '</span></div></div>' +
+    '<div class="tile"><div class="lab">Put away in SAP today</div><div class="val">' + (ps ? ps.done : '&ndash;') + '</div><div class="sub"><span>' + (ps ? ps.open + ' tasks still open' : 'task export not loaded') + '</span></div></div></div>';
+  $('putSap').innerHTML = !S ? '<div class="empty">Bring the PRDI export in (SAP and data) to see these.</div>' : !list.length ? '<div class="empty">None.</div>' :
+    '<table class="r"><thead><tr><th>ASN</th><th class="n">Age</th>' + (S.hasLines ? '<th class="n">Lines open</th>' : '') + '</tr></thead><tbody>' +
+    list.slice(0, 40).map(d => '<tr class="pick" data-doc="' + esc(d.doc) + '"><td class="ref"><b>' + esc(d.asn || d.doc) + '</b>' + (d.truck ? '<br><small class="note">' + esc(d.truck.carrier) + '</small>' : '') + '</td><td class="n"><span class="age ' + ageCls(d.ageDays) + '">' + ageTxt(d.ageDays) + '</span></td>' +
+      (S.hasLines ? '<td class="n">' + (d.openLines == null ? '&ndash;' : d.openLines) + '</td>' : '') + '</tr>').join('') + '</tbody></table>';
+  $('putSap').querySelectorAll('tr[data-doc]').forEach(tr => tr.onclick = () => openDelivery(tr.dataset.doc));
+}
+
 /* ---- the dock board: the yard, the doors, drag one onto the other ---- */
 const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h ' + (m % 60 ? m % 60 + 'm' : '') : Math.floor(m / 1440) + ' d'; };
 let SEL = null;
 function board(){
-  const today = D.today, isToday = DAYK === today;
+  const isToday = true;
   const yardT = D.yard.filter(t => t.stage === 'yard');
   const atDoor = D.yard.filter(t => (t.stage === 'atdoor' || t.stage === 'unloading') && t.door);
   const noDoor = D.yard.filter(t => (t.stage === 'atdoor' || t.stage === 'unloading') && !t.door);
-  const due = isToday ? D.trucks.filter(t => t.stage === 'scheduled' || t.stage === 'noshow') : [];
+  const due = (D.todays || D.trucks).filter(t => t.stage === 'scheduled' || t.stage === 'noshow');
   const calls = (D.calls && D.calls.open) || [];
   /* the flow, left to right */
   const late = due.filter(t => t.late).length, oldY = yardT.filter(t => t.waitDays > 2).length, slow = D.putaway.filter(t => t.waitDays > 1).length;
   const st = [
-    ['listCard', 'Due today', due.length, late ? late + ' late' : (isToday ? 'booked, not here yet' : 'today only'), late > 0],
-    ['boardCard', 'In the yard', yardT.length + noDoor.length, oldY ? oldY + ' over 2 days' : (yardT.length ? 'oldest ' + ageTxt(Math.max(...yardT.map(t => t.waitDays || 0))) : 'empty'), oldY > 0],
-    ['boardCard', 'At doors', atDoor.length + '<small style="display:inline;font-size:16px"> / ' + D.doors.length + '</small>', calls.length ? calls.length + ' driver' + (calls.length === 1 ? '' : 's') + ' not told yet' : 'unloading now', calls.length > 0],
-    ['dockCard', 'On the dock', D.dock ? D.dock.rows.length : '&ndash;', D.dock ? (D.dock.unexplained ? D.dock.unexplained + ' stuck, no reason' : D.dock.stuck + ' over a day') : 'no stock export yet', !!(D.dock && D.dock.unexplained)],
-    ['putCard', 'To put away', D.putaway.length, slow ? slow + ' waiting over a day' : 'received loads', slow > 0]];
-  $('flow').innerHTML = st.map(x => '<button class="fs' + (x[4] ? ' hot' : '') + '" data-go="' + x[0] + '"><span>' + x[1] + '</span><b>' + x[2] + '</b><small>' + x[3] + '</small></button>').join('');
-  $('flow').querySelectorAll('[data-go]').forEach(b => b.onclick = () => $(b.dataset.go).scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    ['due', 'Due today', due.length, late ? late + ' late' : (isToday ? 'booked, not here yet' : 'today only'), late > 0],
+    ['yard', 'In the yard', yardT.length + noDoor.length, oldY ? oldY + ' over 2 days' : (yardT.length ? 'oldest ' + ageTxt(Math.max(...yardT.map(t => t.waitDays || 0))) : 'empty'), oldY > 0],
+    ['yard', 'At doors', atDoor.length + '<small style="display:inline;font-size:16px"> / ' + D.doors.length + '</small>', calls.length ? calls.length + ' driver' + (calls.length === 1 ? '' : 's') + ' not told yet' : 'unloading now', calls.length > 0],
+    ['dock', 'On the dock', D.dock ? D.dock.rows.length : '&ndash;', D.dock ? (D.dock.unexplained ? D.dock.unexplained + ' stuck, no reason' : D.dock.stuck + ' over a day') : 'no stock export yet', !!(D.dock && D.dock.unexplained)],
+    ['put', 'To put away', D.putaway.length, slow ? slow + ' waiting over a day' : 'received loads', slow > 0]];
+  $('flow').innerHTML = st.map(x => '<button class="fs' + (x[4] ? ' hot' : '') + (STAGEP === x[0] && x[1] !== 'At doors' ? ' on' : '') + '" data-go="' + x[0] + '"><span>' + x[1] + '</span><b>' + x[2] + '</b><small>' + x[3] + '</small></button>').join('');
+  $('flow').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { STAGEP = b.dataset.go; board(); stagePanels(); const el = document.querySelector('.stagep[data-p="' + STAGEP + '"]'); if(el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   const card = (t, kind) => '<div class="tk ' + (kind === 'door' ? 'atd' : kind) + (t.late ? ' late' : '') + (SEL === t.id ? ' sel' : '') + '" data-id="' + t.id + '" data-kind="' + kind + '">' +
     (kind === 'door' ? '' : '<span class="ag">' + (kind === 'due' ? (t.apptTime ? clock(t.apptAt) : '') : ageTxt(t.waitDays) || (t.ev.arrived ? ago(t.ev.arrived.at) : '')) + '</span>') +
     '<b>' + esc(t.carrier || 'Truck') + '</b><span class="rf">' + (esc(t.ref) || '&ndash;') + '</span>' +
@@ -744,13 +743,13 @@ function openTruck(t, keepScroll){
 }
 
 /* add or edit: everything optional but the day */
-function editTruck(t){
+function editTruck(t, at){
   OPEN = t ? t.id : null;
   const dr = $('drawer');
-  const base = t ? new Date(t.apptAt) : new Date(day0(DAYK) + 10 * 3600000);
+  const base = t ? new Date(t.apptAt) : new Date(at || day0(DAYK) + 10 * 3600000);
   const dv = keyOf(base.getTime()), tv = String(base.getHours()).padStart(2, '0') + ':' + String(base.getMinutes()).padStart(2, '0');
   const opt = (list, v) => list.map(x => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('');
-  dr.innerHTML = '<h3>' + (t ? 'Edit truck' : 'Add a truck') + '<button class="btn sm quiet x" id="xBtn">Close</button></h3>' +
+  dr.innerHTML = '<h3>' + (t ? 'Edit truck' : 'Book a truck') + '<button class="btn sm quiet x" id="xBtn">Close</button></h3>' +
     '<div class="form">' +
       '<label>Day<input type="date" id="fDay" value="' + dv + '"></label>' +
       '<label>Time<input type="time" id="fTime" value="' + (t && !t.apptTime ? '' : tv) + '" step="900"></label>' +
@@ -766,7 +765,7 @@ function editTruck(t){
     '<datalist id="carList">' + D.carriers.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
     '<datalist id="fromList">' + D.places.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
     '<div class="err" id="fErr"></div>' +
-    '<div class="top"><button class="btn go" id="saveBtn">' + (t ? 'Save' : 'Add the truck') + '</button>' + (t ? '<label class="note"><input type="checkbox" id="fMoved"' + (t.stage === 'moved' ? ' checked' : '') + '> Moved / rescheduled</label><div class="grow"></div><button class="btn quiet" id="delBtn">Delete</button>' : '') + '</div>';
+    '<div class="top"><button class="btn go" id="saveBtn">' + (t ? 'Save' : 'Book the truck') + '</button>' + (t ? '<label class="note"><input type="checkbox" id="fMoved"' + (t.stage === 'moved' ? ' checked' : '') + '> Moved / rescheduled</label><div class="grow"></div><button class="btn quiet" id="delBtn">Delete</button>' : '') + '</div>';
   $('xBtn').onclick = () => t ? openTruck(findTruck(t.id)) : closeTruck();
   $('saveBtn').onclick = async () => {
     const day = $('fDay').value, tm = $('fTime').value;
@@ -793,6 +792,7 @@ function editTruck(t){
 }
 
 $('addBtn').onclick = () => editTruck(null);
+$('bookBtn').onclick = () => editTruck(null);
 $('prevDay').onclick = () => { DAYK = keyOf(day0(DAYK) - DAY / 2); load(); };
 $('nextDay').onclick = () => { DAYK = keyOf(day0(DAYK) + DAY * 1.5); load(); };
 $('todayBtn').onclick = () => { DAYK = D ? D.today : null; load(); };

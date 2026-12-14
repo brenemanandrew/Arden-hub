@@ -433,6 +433,10 @@ class Receiving {
     const all = this.data.trucks;
     const day = all.filter(t => (t.apptAt >= d0 && t.apptAt < d1) || touched(t, d0, d1))
       .sort((a, b) => a.apptAt - b.apptAt).map(t => this.view(t, now));
+    /* today's trucks always, for the dock board, whichever day the schedule shows */
+    const t0 = day0(now);
+    const todays = dayKey === model.dayKey(new Date(now)) ? null : all.filter(t => (t.apptAt >= t0 && t.apptAt < t0 + DAY) || touched(t, t0, t0 + DAY))
+      .sort((a, b) => a.apptAt - b.apptAt).map(t => this.view(t, now));
     const open = all.map(t => this.view(t, now)).filter(t => t.stage === 'yard' || t.stage === 'atdoor' || t.stage === 'unloading' || t.stage === 'received');
     const yard = open.filter(t => t.stage !== 'received').sort((a, b) => (a.ev.arrived ? a.ev.arrived.at : a.apptAt) - (b.ev.arrived ? b.ev.arrived.at : b.apptAt));
     const putaway = open.filter(t => t.stage === 'received').sort((a, b) => a.ev.received.at - b.ev.received.at);
@@ -447,7 +451,7 @@ class Receiving {
     const kpiDays = Math.max(7, Math.min(366, parseInt(o.kpiDays, 10) || 30));
     return {
       now, day: dayKey, today: model.dayKey(new Date(now)), doors: this.data.doors, steps: STEPS, stepLabels: STEP_LABEL,
-      trucks: day, yard, putaway, week, kpi: this.kpis(now, kpiDays), monthly: this.monthly(now),
+      trucks: day, todays, yard, putaway, week, kpi: this.kpis(now, kpiDays), monthly: this.monthly(now),
       imports: (this.data.imports || []).slice(0, 3), total: all.length,
       unclosed: all.filter(t => stageOf(t, now) === 'unclosed').length,
       carriers: Array.from(new Set(all.map(t => t.carrier).filter(Boolean))).sort(),

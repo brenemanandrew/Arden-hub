@@ -140,15 +140,11 @@
       { sel: '#printBtn', title: 'Print', text: 'Prints the document on its own, without the bar.' }
     ],
     receiving: [
-      { sel: '#boardCard', title: 'The dock board', text: 'The flow left to right: due today, in the yard, at the doors, on the dock, to put away. Drag a trailer from the yard onto a door (or tap it, then tap the door); the gate screen tells the guard which door to send the driver to. Drag it back to the yard to take it off. TV mode shows only this, big.' },
-      { sel: '#tiles', title: 'The targets', text: 'Five numbers against their targets: air and live loads put away by the next day, drop containers received within a day, arrival to put away within 2 days, trucks on their appointment day, and trailers waiting more than 2 days right now. Switch the window above them between 7 days and a year.' },
-      { sel: '#doorCard', title: 'The doors', text: 'A row for each of the 9 doors across the day, and a row for trucks that have no door yet. Each block is a truck: its colour and its word say where it is. Tap one to work it.' },
-      { sel: '#listCard', title: "The day's trucks", text: 'Every truck booked for the day, with the next step on a button: check in, send to a door, start unloading, received, put away. Each tap saves the time and your name.' },
-      { sel: '#yardCard', title: 'In the yard', text: 'Trailers checked in and not received yet, the longest wait first. More than 2 days turns red.' },
-      { sel: '#putCard', title: 'Waiting for put away', text: 'Loads received and not put away yet.' },
-      { sel: '#dockCard', title: 'On the dock', text: 'Stock sitting in the receiving area (GR staging, DOR1, the cubiscan, TOGO, overflow) from the SAP physical stock export, oldest first. Pick why it is there; the reason stays with it until it moves. This replaces the dock report spreadsheet.' },
-      { sel: '#inCard', title: 'Open in SAP', text: 'Inbound deliveries from the latest PRDI export: in transit, in the yard, and received but not put away. Tap one to see its lines. Bring a fresh export in at the bottom of the page.' },
-      { sel: '#addBtn', title: 'Add a truck', text: 'Book a new appointment: day, time, carrier, where it ships from, the trailer or container number.' }
+      { sel: '#flow', title: 'The flow', text: 'Left to right: due today, in the yard, at the doors, on the dock, to put away. A stage turns amber when something there needs somebody. Tap a stage to open its list underneath the board.' },
+      { sel: '#boardCard', title: 'The dock board', text: 'The yard on the left, the doors 9 to 1 the way they run from the yard. Drag a trailer onto a door (or tap it, then tap the door); the gate screen tells the guard which door to send the driver to. Drag it back to the yard to take it off.' },
+      { sel: '#listCard', title: 'The schedule', text: 'The week, and the day hour by hour. Tap a free hour to book a truck then, or a day to see it.' },
+      { sel: '#addBtn', title: 'Book a truck', text: 'Book a new appointment: day, time, carrier, where it ships from, the trailer or container number.' },
+      { sel: '#views', title: 'Three views', text: 'Floor is the board. How we are doing has the targets, the months and the carriers. SAP and data has the open SAP deliveries and the import for the workbook and SAP exports.' }
     ],
     replen: [
       { sel: '#tiles', title: 'Replenishment today', text: 'Replens done and still open today, read from the same warehouse task export as the picks.' },
