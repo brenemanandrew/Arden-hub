@@ -40,7 +40,7 @@
   #nextCard h2{ font-size:22px; }
   #nextCard .hero{ border-radius:14px; padding:22px 24px; margin-top:6px; display:flex; flex-direction:column; gap:8px; }
   #nextCard .hero.go{ background:var(--good); color:#fff; }
-  #nextCard .hero.wait{ background:var(--fresh); color:var(--fresh-ink); border:3px dashed var(--warn); }
+  #nextCard .hero.wait{ background:var(--crit); color:#fff; border:4px dashed var(--warn); }
   #nextCard .hero.none{ background:transparent; border:3px dashed var(--muted); color:var(--ink-2); }
   #nextCard .hero .say{ font-size:24px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
   #nextCard .hero .bin{ font-size:130px; font-weight:900; line-height:.95; letter-spacing:-.02em; }
@@ -53,6 +53,8 @@
   #nextCard .row .b{ font-size:44px; font-weight:900; }
   #nextCard .row .n{ font-size:20px; color:var(--ink-2); }
   #nextCard .row .a{ font-size:32px; font-weight:800; }
+  #nextCard .here{ background:var(--amber); color:#111; border-radius:6px; padding:1px 8px; margin-left:8px; font-size:18px; }
+  #nextCard .hero.wait .also{ background:rgba(250,178,25,.25); }
   #nextCard .row .ok{ color:var(--good); } #nextCard .row .no{ color:var(--warn); }
   /* nine lanes share two thirds of the width, so the cards run tall and
      the type is sized for a narrow card */
@@ -192,7 +194,7 @@ window.renderBoard = function(m){
     const open = inArea.filter(l => !l.totes).length, lateN = inArea.filter(l => l.band === 'late').length;
     html = '<div class="zone line" data-mod="zone-area"><h3>' + H.esc(AREA) + ' <span>' + open + ' open</span> ' + (lateN ? '<span class="late">' + lateN + ' late</span>' : '') + '</h3>' +
       '<div class="lrow" style="grid-template-columns:repeat(' + Math.max(1, inArea.length) + ',1fr)">' + inArea.map(l => H.laneCard(l, oldestBin)).join('') + '</div></div>';
-    nextBin = nextUp(inArea);
+    nextBin = nextUp(m.lanes);
     $('hospSub').textContent = s.hospitalTotes + ' tote' + (s.hospitalTotes === 1 ? '' : 's');
     $('hospBody').innerHTML = m.hospital.length ? '<div class="lrow">' + m.hospital.map(l => H.laneCard(l, null)).join('') + '</div>' : '<div class="empty-note">No problem solve lanes configured.</div>';
   } else {
@@ -216,10 +218,12 @@ window.renderBoard = function(m){
     '<div class="chart">' + H.paceChart(p, { width: 360, height: 120 }) + '<div class="legend"><span class="t"><i></i>today</span><span class="y"><i></i>yesterday</span></div></div>';
   mods.apply();
 };
-/* Next up, for the area screens: the lane a driver should pull next.
-   Ready lanes first (every line picked, so it can go now), oldest first;
-   a lane still waiting on picks only ever comes after those, marked as not
-   ready, so nobody drives to one that cannot go. */
+/* Next up, on every area screen: the oldest lane on the whole floor,
+   whatever area it is in, so every screen pushes the same thing and the
+   flow across the floor follows the oldest work (Andrew, 15 Dec 2026:
+   "the oldest, hottest item, period"). Ready or not, age decides; a lane
+   still waiting says what it is waiting on, so the push goes to the right
+   place - the pick, the induct, or the truck. */
 function whyNot(l){
   const o = l.orders || [];
   const loose = o.map(x => x.loose).filter(Boolean)[0];
@@ -229,34 +233,33 @@ function whyNot(l){
   return n ? n + ' line' + (n === 1 ? '' : 's') + ' still to pick' : 'still being picked';
 }
 function looseOf(l){ const x = (l.orders || []).map(o => o.loose).filter(Boolean)[0]; return x ? x.toLowerCase() : ''; }
-function nextUp(inArea){
-  const used = inArea.filter(l => l.totes > 0);
-  const old = (a, b) => (b.ageMin || 0) - (a.ageMin || 0);
-  const ready = used.filter(l => l.ready).sort(old), waiting = used.filter(l => !l.ready).sort(old);
-  const list = ready.concat(waiting);
+function nextUp(floor){
+  const list = floor.filter(l => l.totes > 0 && !l.hosp).sort((a, b) => (b.ageMin || 0) - (a.ageMin || 0));
   const who = l => {
-    const mode = H.laneMode ? H.laneMode() : 'order';
-    const ids = mode === 'tote' && l.toteIds && l.toteIds.length ? l.toteIds : (l.orders || []).map(o => o.doc);
-    const lab = mode === 'tote' && l.toteIds && l.toteIds.length ? 'Tote' : 'Order';
-    return lab + (ids.length > 1 ? 's ' : ' ') + ids.slice(0, 3).join(', ') + (ids.length > 3 ? ' +' + (ids.length - 3) : '');
+    const tote = H.laneMode() === 'tote' && l.toteIds && l.toteIds.length;
+    const ids = tote ? l.toteIds : (l.orders || []).map(o => o.doc);
+    return (tote ? 'Tote' : 'Order') + (ids.length > 1 ? 's ' : ' ') + ids.slice(0, 3).join(', ') + (ids.length > 3 ? ' +' + (ids.length - 3) : '');
   };
-  $('nextSub').textContent = ready.length ? ready.length + ' ready to pull' : (used.length ? 'nothing ready yet' : 'area empty');
+  const here = l => l.zone === AREA ? ' <span class="here">THIS AREA</span>' : '';
+  $('nextSub').textContent = 'oldest on the whole floor';
+  const top = list[0];
   let h;
-  const top = ready[0];
-  if(top){
-    h = '<div class="hero go"><div class="say">&#10003; Pull this lane</div><div class="bin">' + H.esc(top.bin) + '</div>' +
+  if(!top){
+    h = '<div class="hero none"><div class="bin">Nothing to pull</div><div class="what">No totes staged anywhere on the floor.</div></div>';
+  } else if(top.ready){
+    h = '<div class="hero go"><div class="say">&#10003; Pull this lane' + here(top) + '</div><div class="bin">' + H.esc(top.bin) + '</div>' +
       '<div class="age">staged ' + H.esc(top.age) + '</div>' +
       '<div class="what">' + H.esc(who(top)) + ' &middot; ' + top.totes + ' tote' + (top.totes === 1 ? '' : 's') + '</div>' +
       (top.alsoIn && top.alsoIn.length ? '<div class="also">Also grab ' + H.esc(top.alsoIn.join(', ')) + '</div>' : '') +
       (looseOf(top) ? '<div class="also">&#9888; A tote is still in ' + H.esc(looseOf(top)) + '</div>' : '') + '</div>';
-  } else if(waiting[0]){
-    const w = waiting[0];
-    h = '<div class="hero wait"><div class="say">Nothing ready yet &middot; oldest</div><div class="bin">' + H.esc(w.bin) + '</div>' +
-      '<div class="age">staged ' + H.esc(w.age) + '</div><div class="what">' + H.esc(whyNot(w)) + '</div></div>';
   } else {
-    h = '<div class="hero none"><div class="bin">Nothing to pull</div><div class="what">No totes staged in ' + H.esc(AREA) + '.</div></div>';
+    h = '<div class="hero wait"><div class="say">Oldest on the floor &middot; not ready' + here(top) + '</div><div class="bin">' + H.esc(top.bin) + '</div>' +
+      '<div class="age">staged ' + H.esc(top.age) + '</div>' +
+      '<div class="what">' + H.esc(who(top)) + '</div>' +
+      '<div class="also">Waiting on: ' + H.esc(whyNot(top)) + '</div>' +
+      (top.alsoIn && top.alsoIn.length ? '<div class="also">Also in ' + H.esc(top.alsoIn.join(', ')) + '</div>' : '') + '</div>';
   }
-  const rest = list.filter(l => l !== (top || waiting[0])).slice(0, 4);
+  const rest = list.slice(1, 5);
   if(rest.length){
     h += '<div class="then">Then</div>' + rest.map(l => '<div class="row"><span class="b">' + H.esc(l.bin) + '</span>' +
       '<span class="n">' + (l.ready ? '<span class="ok">&#10003; ready</span>' : '<span class="no">not ready</span> &middot; ' + H.esc(whyNot(l))) + '</span>' +
