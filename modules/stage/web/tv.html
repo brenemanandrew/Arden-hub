@@ -26,15 +26,52 @@
   #lanes .zone.line .linerow{ flex:1; min-height:0; margin-bottom:4px; }
   #lanes .zone{ margin-bottom:4px; } #lanes .zone h3{ margin-bottom:4px; }
   #lanes .lane{ aspect-ratio:auto; }
-  /* deep view: one area, large, with context underneath */
-  #main.deep{ grid-template-columns:1fr 1fr; grid-template-rows:auto 1fr; }
-  #main.deep #lanes{ grid-column:1 / 3; }
-  #main.deep #side{ grid-column:1; }
-  #main.deep #hospCard{ grid-column:2; display:block; }
-  #hospCard{ display:none; }
+  /* deep view: one area. Its lanes on the left with exceptions and problem
+     solve under them; on the right, full height, the lane to pull next, big
+     enough to read from a truck going past (Andrew, 15 Dec 2026). */
+  #main.deep{ grid-template-columns:1fr 1fr 600px; grid-template-rows:minmax(0,1.35fr) minmax(0,1fr); }
+  #main.deep #lanes{ grid-column:1 / 3; grid-row:1; }
+  #main.deep #side{ grid-column:1; grid-row:2; }
+  #main.deep #hospCard{ grid-column:2; grid-row:2; display:block; overflow:hidden; }
+  #main.deep #nextCard{ grid-column:3; grid-row:1 / 3; display:flex; }
+  body.deep #clear{ display:none; }
+  #hospCard, #nextCard{ display:none; }
+  #nextCard{ flex-direction:column; min-height:0; overflow:hidden; padding:18px 22px; }
+  #nextCard h2{ font-size:22px; }
+  #nextCard .hero{ border-radius:14px; padding:22px 24px; margin-top:6px; display:flex; flex-direction:column; gap:8px; }
+  #nextCard .hero.go{ background:var(--good); color:#fff; }
+  #nextCard .hero.wait{ background:var(--fresh); color:var(--fresh-ink); border:3px dashed var(--warn); }
+  #nextCard .hero.none{ background:transparent; border:3px dashed var(--muted); color:var(--ink-2); }
+  #nextCard .hero .say{ font-size:24px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
+  #nextCard .hero .bin{ font-size:130px; font-weight:900; line-height:.95; letter-spacing:-.02em; }
+  #nextCard .hero .age{ font-size:44px; font-weight:800; }
+  #nextCard .hero .what{ font-size:26px; font-weight:600; line-height:1.25; }
+  #nextCard .hero .also{ font-size:26px; font-weight:800; background:rgba(0,0,0,.28); border-radius:8px; padding:6px 12px; align-self:flex-start; }
+  #nextCard .hero.none .bin{ font-size:52px; }
+  #nextCard .then{ margin-top:18px; font-size:18px; font-weight:800; letter-spacing:.06em; color:var(--ink-2); text-transform:uppercase; }
+  #nextCard .row{ display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid rgba(128,128,128,.25); }
+  #nextCard .row .b{ font-size:44px; font-weight:900; }
+  #nextCard .row .n{ font-size:20px; color:var(--ink-2); }
+  #nextCard .row .a{ font-size:32px; font-weight:800; }
+  #nextCard .row .ok{ color:var(--good); } #nextCard .row .no{ color:var(--warn); }
+  /* nine lanes share two thirds of the width, so the cards run tall and
+     the type is sized for a narrow card */
+  body.deep #main.deep #lanes .zone{ flex:1; } body.deep #main.deep #lanes .lrow{ flex:1; align-items:stretch; }
+  body.deep #main.deep #lanes .lane{ aspect-ratio:auto; padding:12px 10px 10px; justify-content:flex-start; gap:6px; }
+  body.deep #main.deep #lanes .lane .bin{ font-size:30px; letter-spacing:-.01em; }
+  body.deep #main.deep #lanes .lane .age{ font-size:30px; }
+  body.deep #main.deep #lanes .lane.late.oldest .age{ font-size:38px; }
+  body.deep #main.deep #lanes .lane .openword{ font-size:28px; }
+  body.deep #main.deep #lanes .lane .field{ display:block; }
+  body.deep #main.deep #lanes .lane .field .fl{ display:block; font-size:13px; }
+  body.deep #main.deep #lanes .lane .field .fv{ display:block; font-size:22px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  body.deep #main.deep #lanes .lane.nextup{ outline:6px solid var(--amber); outline-offset:3px; position:relative; z-index:1; }
+  body.deep #main.deep #lanes .lrow{ padding:20px 10px 10px; }
+  #lanes .lane .nextflag{ position:absolute; top:-16px; left:50%; transform:translateX(-50%); background:var(--amber); color:#111; font-size:20px; font-weight:900; letter-spacing:.08em; padding:2px 10px; border-radius:6px; }
+  body.deep #main.deep #lanes .lane .tag{ font-size:13px; padding:3px 7px; margin-top:auto; white-space:normal; }
   #hospCard .lrow{ grid-auto-columns:minmax(150px, 220px); grid-auto-flow:column; justify-content:start; }
   body.deep .kpis, body.deep #paceCard{ display:none !important; }
-  body.deep #lanes .lane .bin{ font-size:40px; } body.deep #lanes .lane .age{ font-size:28px; } body.deep #lanes .lane.late.oldest .age{ font-size:46px; }
+  body.deep #lanes .lane .bin{ font-size:32px; } body.deep #lanes .lane .age{ font-size:28px; } body.deep #lanes .lane.late.oldest .age{ font-size:46px; }
   body.deep #lanes .lane .field .fv{ font-size:26px; } body.deep #lanes .lane .field .fl{ font-size:15px; } body.deep #lanes .lane .tag{ font-size:15px; padding:3px 9px; } body.deep #lanes .lane .openword{ font-size:40px; }
   body.deep #lanes .lane{ padding:14px 14px 12px; aspect-ratio:1 / 0.9; min-height:0; }
   body.deep #lanes .lrow{ align-items:start; }
@@ -94,6 +131,7 @@
       <div class="card" id="stuck" data-mod="stuck"><h2>Exceptions <span>needs a person</span></h2><div id="stuckBody"></div></div>
       <div class="card" id="paceCard" data-mod="pace"><h2>Today's pace <span id="paceSub"></span></h2><div id="pace"></div></div>
     </div>
+    <div class="card" id="nextCard" data-mod="nextup"><h2>Next up <span id="nextSub"></span></h2><div id="nextBody"></div></div>
     <div class="card" id="hospCard" data-mod="hospcard"><h2>Problem solve <span id="hospSub"></span></h2><div id="hospBody"></div></div>
   </div>
   <div id="offline">Service not reachable. Showing the last data received.</div>
@@ -147,13 +185,14 @@ window.renderBoard = function(m){
   // lanes
   const oldestBin = oldest ? oldest.lane : null;
   document.body.classList.toggle('line', !ZONE && !AREA && H.laneLayout() === 'line');
-  let html;
+  let html, nextBin = null;
   if(AREA){
     // deep view: this area's lanes, large, in floor order
     const inArea = m.lanes.filter(l => l.zone === AREA);
     const open = inArea.filter(l => !l.totes).length, lateN = inArea.filter(l => l.band === 'late').length;
     html = '<div class="zone line" data-mod="zone-area"><h3>' + H.esc(AREA) + ' <span>' + open + ' open</span> ' + (lateN ? '<span class="late">' + lateN + ' late</span>' : '') + '</h3>' +
       '<div class="lrow" style="grid-template-columns:repeat(' + Math.max(1, inArea.length) + ',1fr)">' + inArea.map(l => H.laneCard(l, oldestBin)).join('') + '</div></div>';
+    nextBin = nextUp(inArea);
     $('hospSub').textContent = s.hospitalTotes + ' tote' + (s.hospitalTotes === 1 ? '' : 's');
     $('hospBody').innerHTML = m.hospital.length ? '<div class="lrow">' + m.hospital.map(l => H.laneCard(l, null)).join('') + '</div>' : '<div class="empty-note">No problem solve lanes configured.</div>';
   } else {
@@ -161,6 +200,7 @@ window.renderBoard = function(m){
     if(m.hospital.length && !ZONE) html += '<div class="zone" id="hosp" data-mod="hosp"><h3>Problem solve <span style="color:var(--ink-2)">' + s.hospitalTotes + ' tote' + (s.hospitalTotes === 1 ? '' : 's') + '</span></h3><div class="lrow">' + m.hospital.map(l => H.laneCard(l, null)).join('') + '</div></div>';
   }
   $('lanes').innerHTML = html;
+  ringNext(nextBin);
   // side: scoped to the area or zone on a focused screen
   const inScope = b => AREA ? (byBin[b] && byBin[b].zone === AREA) : (ZONE && zones[0] ? zones[0].rows.some(r => r.indexOf(b) >= 0) : true);
   const cn = m.clearNext.filter(x => inScope(x.bin));
@@ -176,6 +216,62 @@ window.renderBoard = function(m){
     '<div class="chart">' + H.paceChart(p, { width: 360, height: 120 }) + '<div class="legend"><span class="t"><i></i>today</span><span class="y"><i></i>yesterday</span></div></div>';
   mods.apply();
 };
+/* Next up, for the area screens: the lane a driver should pull next.
+   Ready lanes first (every line picked, so it can go now), oldest first;
+   a lane still waiting on picks only ever comes after those, marked as not
+   ready, so nobody drives to one that cannot go. */
+function whyNot(l){
+  const o = l.orders || [];
+  const loose = o.map(x => x.loose).filter(Boolean)[0];
+  if(loose) return 'tote still in ' + loose.toLowerCase();
+  if(o.some(x => !x.known)) return 'not on the order report';
+  const n = o.reduce((k, x) => k + (x.openLines || 0), 0);
+  return n ? n + ' line' + (n === 1 ? '' : 's') + ' still to pick' : 'still being picked';
+}
+function looseOf(l){ const x = (l.orders || []).map(o => o.loose).filter(Boolean)[0]; return x ? x.toLowerCase() : ''; }
+function nextUp(inArea){
+  const used = inArea.filter(l => l.totes > 0);
+  const old = (a, b) => (b.ageMin || 0) - (a.ageMin || 0);
+  const ready = used.filter(l => l.ready).sort(old), waiting = used.filter(l => !l.ready).sort(old);
+  const list = ready.concat(waiting);
+  const who = l => {
+    const mode = H.laneMode ? H.laneMode() : 'order';
+    const ids = mode === 'tote' && l.toteIds && l.toteIds.length ? l.toteIds : (l.orders || []).map(o => o.doc);
+    const lab = mode === 'tote' && l.toteIds && l.toteIds.length ? 'Tote' : 'Order';
+    return lab + (ids.length > 1 ? 's ' : ' ') + ids.slice(0, 3).join(', ') + (ids.length > 3 ? ' +' + (ids.length - 3) : '');
+  };
+  $('nextSub').textContent = ready.length ? ready.length + ' ready to pull' : (used.length ? 'nothing ready yet' : 'area empty');
+  let h;
+  const top = ready[0];
+  if(top){
+    h = '<div class="hero go"><div class="say">&#10003; Pull this lane</div><div class="bin">' + H.esc(top.bin) + '</div>' +
+      '<div class="age">staged ' + H.esc(top.age) + '</div>' +
+      '<div class="what">' + H.esc(who(top)) + ' &middot; ' + top.totes + ' tote' + (top.totes === 1 ? '' : 's') + '</div>' +
+      (top.alsoIn && top.alsoIn.length ? '<div class="also">Also grab ' + H.esc(top.alsoIn.join(', ')) + '</div>' : '') +
+      (looseOf(top) ? '<div class="also">&#9888; A tote is still in ' + H.esc(looseOf(top)) + '</div>' : '') + '</div>';
+  } else if(waiting[0]){
+    const w = waiting[0];
+    h = '<div class="hero wait"><div class="say">Nothing ready yet &middot; oldest</div><div class="bin">' + H.esc(w.bin) + '</div>' +
+      '<div class="age">staged ' + H.esc(w.age) + '</div><div class="what">' + H.esc(whyNot(w)) + '</div></div>';
+  } else {
+    h = '<div class="hero none"><div class="bin">Nothing to pull</div><div class="what">No totes staged in ' + H.esc(AREA) + '.</div></div>';
+  }
+  const rest = list.filter(l => l !== (top || waiting[0])).slice(0, 4);
+  if(rest.length){
+    h += '<div class="then">Then</div>' + rest.map(l => '<div class="row"><span class="b">' + H.esc(l.bin) + '</span>' +
+      '<span class="n">' + (l.ready ? '<span class="ok">&#10003; ready</span>' : '<span class="no">not ready</span> &middot; ' + H.esc(whyNot(l))) + '</span>' +
+      '<span class="a">' + H.esc(l.age) + '</span></div>').join('');
+  }
+  $('nextBody').innerHTML = h;
+  return top ? top.bin : null;
+}
+/* the next lane ringed on the left too, so the two halves agree at a glance */
+function ringNext(bin){
+  if(bin) [...document.querySelectorAll('#lanes .lane')].forEach(el => {
+    const b = el.querySelector('.bin');
+    if(b && b.textContent.trim() === bin){ el.classList.add('nextup'); el.insertAdjacentHTML('afterbegin', '<span class="nextflag">NEXT</span>'); }
+  });
+}
 window.renderOffline = function(){ $('feed').className = 'feed bad'; $('feedText').textContent = 'service not reachable'; };
 H.connect();
 </script>
