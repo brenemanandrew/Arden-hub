@@ -218,12 +218,10 @@ window.renderBoard = function(m){
     '<div class="chart">' + H.paceChart(p, { width: 360, height: 120 }) + '<div class="legend"><span class="t"><i></i>today</span><span class="y"><i></i>yesterday</span></div></div>';
   mods.apply();
 };
-/* Next up, on every area screen: the oldest lane on the whole floor,
-   whatever area it is in, so every screen pushes the same thing and the
-   flow across the floor follows the oldest work (Andrew, 15 Dec 2026:
-   "the oldest, hottest item, period"). Ready or not, age decides; a lane
-   still waiting says what it is waiting on, so the push goes to the right
-   place - the pick, the induct, or the truck. */
+/* Next up, on every area screen, for the whole floor whatever area it is
+   in, so every screen pushes the same thing (Andrew, 15 Dec 2026). Ready to
+   ship goes first, oldest first: that can leave now. Then everything still
+   waiting, oldest first, each saying what it is waiting on. */
 function whyNot(l){
   const o = l.orders || [];
   const loose = o.map(x => x.loose).filter(Boolean)[0];
@@ -234,26 +232,29 @@ function whyNot(l){
 }
 function looseOf(l){ const x = (l.orders || []).map(o => o.loose).filter(Boolean)[0]; return x ? x.toLowerCase() : ''; }
 function nextUp(floor){
-  const list = floor.filter(l => l.totes > 0 && !l.hosp).sort((a, b) => (b.ageMin || 0) - (a.ageMin || 0));
+  const old = (a, b) => (b.ageMin || 0) - (a.ageMin || 0);
+  const used = floor.filter(l => l.totes > 0 && !l.hosp);
+  const list = used.filter(l => l.ready).sort(old).concat(used.filter(l => !l.ready).sort(old));
   const who = l => {
     const tote = H.laneMode() === 'tote' && l.toteIds && l.toteIds.length;
     const ids = tote ? l.toteIds : (l.orders || []).map(o => o.doc);
     return (tote ? 'Tote' : 'Order') + (ids.length > 1 ? 's ' : ' ') + ids.slice(0, 3).join(', ') + (ids.length > 3 ? ' +' + (ids.length - 3) : '');
   };
   const here = l => l.zone === AREA ? ' <span class="here">THIS AREA</span>' : '';
-  $('nextSub').textContent = 'oldest on the whole floor';
+  const nReady = used.filter(l => l.ready).length;
+  $('nextSub').textContent = 'whole floor \u00b7 ' + (nReady ? nReady + ' ready to ship, oldest first' : 'nothing ready to ship');
   const top = list[0];
   let h;
   if(!top){
     h = '<div class="hero none"><div class="bin">Nothing to pull</div><div class="what">No totes staged anywhere on the floor.</div></div>';
   } else if(top.ready){
-    h = '<div class="hero go"><div class="say">&#10003; Pull this lane' + here(top) + '</div><div class="bin">' + H.esc(top.bin) + '</div>' +
+    h = '<div class="hero go"><div class="say">&#10003; Ready to ship &middot; pull this lane' + here(top) + '</div><div class="bin">' + H.esc(top.bin) + '</div>' +
       '<div class="age">staged ' + H.esc(top.age) + '</div>' +
       '<div class="what">' + H.esc(who(top)) + ' &middot; ' + top.totes + ' tote' + (top.totes === 1 ? '' : 's') + '</div>' +
       (top.alsoIn && top.alsoIn.length ? '<div class="also">Also grab ' + H.esc(top.alsoIn.join(', ')) + '</div>' : '') +
       (looseOf(top) ? '<div class="also">&#9888; A tote is still in ' + H.esc(looseOf(top)) + '</div>' : '') + '</div>';
   } else {
-    h = '<div class="hero wait"><div class="say">Oldest on the floor &middot; not ready' + here(top) + '</div><div class="bin">' + H.esc(top.bin) + '</div>' +
+    h = '<div class="hero wait"><div class="say">Nothing ready to ship &middot; oldest waiting' + here(top) + '</div><div class="bin">' + H.esc(top.bin) + '</div>' +
       '<div class="age">staged ' + H.esc(top.age) + '</div>' +
       '<div class="what">' + H.esc(who(top)) + '</div>' +
       '<div class="also">Waiting on: ' + H.esc(whyNot(top)) + '</div>' +
