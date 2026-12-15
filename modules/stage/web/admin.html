@@ -256,6 +256,7 @@
         <label class="f">Drive SAP from this PC<select id="cEnabled"><option value="true">yes</option><option value="false">no, only read the folder</option></select></label>
         <label class="f">Driver host<select id="cDriver"><option value="vbs">VBScript (cscript)</option><option value="ps1">PowerShell</option></select></label>
         <label class="f">Seconds between cycles<input id="cInterval" type="number" min="5"></label>
+        <label class="f" title="The task exports take minutes and only the picker and packer pages need them. The lanes and orders are taken every cycle; the tasks this often, so an emptied lane shows clear on the TVs within a couple of minutes. 0 takes everything every cycle.">Task exports every (minutes, 0 = every cycle)<input id="cTasksEvery" type="number" min="0"></label>
         <label class="f">Cycle timeout (s)<input id="cTimeout" type="number" min="60"></label>
         <label class="f">Pause when nobody watching (min, 0 = never)<input id="cIdle" type="number" min="0"></label>
         <label class="f" title="A long-running SAP session hoards memory until SAP says it has none left, which is what used to stop the pull overnight. Opening a fresh session and closing the old one hands it back; the login is kept.">Fresh SAP session every (cycles, 0 = never)<input id="cRecycle" type="number" min="0"></label>
@@ -631,7 +632,7 @@ async function loadConfig(){
   $('cfgPath').textContent = j.file; $('logPath').textContent = j.dataDir + '\\logs';
   const c = CFG, p = c.pull, n = p.nodes || {};
   $('cReportDir').value = c.reportDir; $('cStage').value = c.files.stage; $('cOrders').value = c.files.orders; $('cWh').value = c.files.wh;
-  $('cEnabled').value = String(!!p.enabled); $('cDriver').value = p.driver || 'vbs'; $('cInterval').value = p.intervalSec; $('cTimeout').value = p.cycleTimeoutSec; $('cIdle').value = p.idleStopMin; $('cRecycle').value = p.recycleEvery == null ? 120 : p.recycleEvery;
+  $('cEnabled').value = String(!!p.enabled); $('cDriver').value = p.driver || 'vbs'; $('cInterval').value = p.intervalSec; $('cTasksEvery').value = p.tasksEveryMin == null ? 10 : p.tasksEveryMin; $('cTimeout').value = p.cycleTimeoutSec; $('cIdle').value = p.idleStopMin; $('cRecycle').value = p.recycleEvery == null ? 120 : p.recycleEvery;
   $('cWarehouse').value = p.warehouse; $('cMonitor').value = p.monitor; $('cLookback').value = p.lookbackDays; $('cWtBack').value = (p.wtBackDays == null ? 3 : p.wtBackDays); $('cWtMax').value = (p.wtMaxRows == null ? 25000 : p.wtMaxRows); $('cDateFormat').value = p.dateFormat;
   $('cAwake').value = ((p.awake && p.awake.enabled === false) ? '0' : '1');
   $('cSettle').value = p.settleMs; $('cSwitch').value = p.switchMs; $('cBins').value = (p.binPatterns || []).join(', ');
@@ -730,7 +731,7 @@ $('bSave').onclick = async () => {
   const node = k => ({ key: $(k + 'Key').value.trim(), label: $(k + 'Label').value.trim(), parent: ($(k + 'Parent') ? $(k + 'Parent').value.trim() : ''), expand: $(k + 'Expand').value.split(',').map(s => s.trim()).filter(Boolean) });
   const patch = {
     reportDir: $('cReportDir').value, files: { stage: $('cStage').value, orders: $('cOrders').value, wh: $('cWh').value },
-    pull: { awake: { enabled: $('cAwake').value === '1' }, deliveries: { enabled: false }, enabled: $('cEnabled').value === 'true', driver: $('cDriver').value, intervalSec: +$('cInterval').value, cycleTimeoutSec: +$('cTimeout').value, idleStopMin: +$('cIdle').value, recycleEvery: +$('cRecycle').value,
+    pull: { awake: { enabled: $('cAwake').value === '1' }, deliveries: { enabled: false }, enabled: $('cEnabled').value === 'true', driver: $('cDriver').value, intervalSec: +$('cInterval').value, tasksEveryMin: +$('cTasksEvery').value, cycleTimeoutSec: +$('cTimeout').value, idleStopMin: +$('cIdle').value, recycleEvery: +$('cRecycle').value,
             warehouse: $('cWarehouse').value, monitor: $('cMonitor').value, lookbackDays: +$('cLookback').value, wtBackDays: +$('cWtBack').value, wtMaxRows: +$('cWtMax').value, dateFormat: $('cDateFormat').value,
             settleMs: +$('cSettle').value, switchMs: +$('cSwitch').value, binPatterns: $('cBins').value.split(',').map(s => s.trim()).filter(Boolean),
             nodes: { hu: node('nHu'), orders: node('nOrd'), wt: node('nWt') },

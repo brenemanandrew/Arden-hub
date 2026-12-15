@@ -139,11 +139,21 @@ class CloudPush {
   }
   get cfg(){ return this.app.cfg.get().cloud || {}; }
   enabled(){ const c = this.cfg; return !!(c.enabled && c.url && c.secret); }
-  /* Called on every change; coalesces bursts into one push a few seconds later. */
+  /* Called on every change; coalesces bursts into one push a few seconds later.
+     A change that lands while a push is still on its way up is not dropped:
+     it is remembered and sent as soon as that push is answered. Before this
+     a fresh staging export that arrived mid-upload sat on the host until the
+     two-minute heartbeat, which is most of the lag a driver saw on the TV. */
   schedule(){
     if(!this.enabled()) return;
+    if(this.busy){ this.again = true; return; }
     if(this.timer) return;
-    this.timer = setTimeout(() => { this.timer = null; this.push(); }, 3000);
+    this.timer = setTimeout(() => { this.timer = null; this.push(); }, 1500);
+  }
+  /* a push has finished, one way or the other: send what came in meanwhile */
+  settle(){
+    this.busy = false;
+    if(this.again){ this.again = false; this.schedule(); }
   }
   payload(){
     const a = this.app;
@@ -226,7 +236,9 @@ class CloudPush {
     this.moCache = { v, d };
     return d;
   }
-  push(){    if(this.busy || !this.enabled()) return;
+  push(){
+    if(this.busy){ this.again = true; return; }
+    if(!this.enabled()) return;
     this.busy = true;
     const c = this.cfg;
     let u;
@@ -265,7 +277,7 @@ class CloudPush {
         }
         else if(res.statusCode === 409){ let j = null; try{ j = JSON.parse(out); }catch(e){} this.standBy(j && j.feeder ? j.feeder : { host: '?', at: null }); }
         else this.fail('HTTP ' + res.statusCode + ' ' + out.slice(0, 120));
-        this.busy = false;
+        this.settle();
       });
     });
     req.on('timeout', () => { req.destroy(new Error('timeout')); });
@@ -290,7 +302,7 @@ class CloudPush {
     });
     req.end(body);
   }
-  fail(msg){ this.busy = false; this.st.failures++; this.st.lastError = msg; this.app.log('[cloud] push failed: ' + msg); }
+  fail(msg){ this.settle(); this.st.failures++; this.st.lastError = msg; this.app.log('[cloud] push failed: ' + msg); }
   /* The backup just taken, sent to the copy sealed, so a PC that starts
      with nothing can ask the copy for it, which is the whole route. Fire
      and forget: a backup that did not reach the copy is still on this PC

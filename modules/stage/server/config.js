@@ -28,6 +28,7 @@ const DEFAULTS = {
     enabled: true,          // drive SAP from this PC. false = only read the folder
     driver: 'vbs',          // 'vbs' (cscript, what reaches SAP GUI on the floor PCs) or 'ps1'
     intervalSec: 30,        // pause between cycles
+    tasksEveryMin: 10,      // the slow task exports this often; the lanes and orders every cycle. 0 = every cycle
     cycleTimeoutSec: 1500,  // kill a cycle that hangs longer than this (a five-day task export is about eleven minutes)
     lookbackDays: 3,        // order pull FROM date = today minus this
     /* Five since 19 Nov 2026. At three the row cap had quietly narrowed the
@@ -329,7 +330,7 @@ function sanitize(p){
       for(const k of ['enabled', 'display', 'scheme']) if(k in q.awake) a[k] = !!q.awake[k];
       o.awake = a;
     }
-    for(const k of ['intervalSec', 'cycleTimeoutSec', 'lookbackDays', 'wtBackDays', 'wtMaxRows', 'settleMs', 'switchMs', 'idleStopMin', 'recycleEvery']){
+    for(const k of ['intervalSec', 'tasksEveryMin', 'cycleTimeoutSec', 'lookbackDays', 'wtBackDays', 'wtMaxRows', 'settleMs', 'switchMs', 'idleStopMin', 'recycleEvery']){
       if(q[k] != null && isFinite(+q[k])) o[k] = Math.max(0, +q[k]);
     }
     if(o.intervalSec != null) o.intervalSec = Math.max(5, o.intervalSec);

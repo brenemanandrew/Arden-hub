@@ -79,7 +79,7 @@ class Puller extends EventEmitter {
     return { enabled: !!d.enabled, everyMin: +d.everyMin || 30, lastAt: this.delAt || null,
              running: !!this.delBusy, lastOk: this.delOk == null ? null : !!this.delOk };
   }
-  status(){ return Object.assign({ enabled: !!this.pcfg.enabled, intervalSec: this.pcfg.intervalSec, held: !!this.held, standby: !!this.standby }, this.st); }
+  status(){ return Object.assign({ enabled: !!this.pcfg.enabled, intervalSec: this.pcfg.intervalSec, tasksEveryMin: this.tasksEveryMin(), held: !!this.held, standby: !!this.standby }, this.st); }
   /* What the service is holding, once per 250 MB step. On 26 Oct 2026 it
      reached node's ceiling and aborted mid-read: the line before FATAL
      ERROR was a routine export, so the log said nothing about a climb
@@ -188,6 +188,8 @@ class Puller extends EventEmitter {
         '/WhConfFile:' + q(c.files.whc || 'WHTask Confirmed.XLSX'), '/WtConf:' + (p.wtConfirmed === false ? 0 : 1),
         '/WtConfBackDays:' + q(p.wtConfBackDays || 21), '/WtConfFrom:' + q(p.wtConfFrom), '/WtConfTo:' + q(p.wtConfTo),
         '/BinPatterns:' + (p.binPatterns || []).join(','),
+        /* the slow task exports only when they are due; the lanes every cycle */
+        '/Tasks:' + (action === 'pull' && !this.cycleTasks ? 0 : 1),
         /* a fresh SAP session on a schedule, and at once after SAP said it
            had no memory left, which is what used to end the pull overnight */
         '/Recycle:' + ((action === 'pull' && (this.recycleNext ||
@@ -247,6 +249,7 @@ class Puller extends EventEmitter {
       if(this.child){ resolve({ ok: false, code: -1, error: 'a cycle is running' }); return; }
       let child;
       try{
+        this.cycleTasks = true;   // a one-time job always gets the whole export it asked for
         const cmd = this.driverCmd(action, over);
         child = spawn(cmd.exe, cmd.args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       }catch(e){ resolve({ ok: false, code: -1, error: e.message }); return; }
@@ -294,9 +297,20 @@ class Puller extends EventEmitter {
     } else this.schedule(2000);
     this.emit('status');
   }
+  /* The task exports take minutes and feed the picker and packer pages; the
+     lanes take about a minute and feed every TV on the floor. So a cycle
+     takes the lanes and the orders every time and the tasks only every
+     tasksEveryMin (default 10; 0 = every cycle, the old way). A cycle whose
+     tasks failed asks again on the next one. */
+  tasksEveryMin(){ const v = this.pcfg.tasksEveryMin; return v == null ? 10 : Math.max(0, +v || 0); }
+  tasksDue(){
+    const every = this.tasksEveryMin();
+    return every <= 0 || !this.lastTasksAt || Date.now() - this.lastTasksAt >= every * 60000;
+  }
   runCycle(action){
     action = action || 'pull';
     const p = this.pcfg;
+    this.cycleTasks = action === 'pull' && this.tasksDue();
     this.st.running = true; this.st.phase = 'starting'; this.st.lastStart = Date.now(); this.st.lastError = '';
     this.emit('status');
     let child;
@@ -320,6 +334,7 @@ class Puller extends EventEmitter {
       const ok = code === 0;
       this.st.lastOk = ok;
       if(ok) this.st.lastOkAt = Date.now();
+      if(ok && this.cycleTasks){ this.lastTasksAt = this.st.lastStart; this.st.lastTasksAt = this.lastTasksAt; }
       if(code === 2){ if((p.driver || 'vbs') !== 'vbs' && noteAttach(false)) this.log('could not attach with ' + (psPref === 'x86' ? '64-bit' : '32-bit') + ' PowerShell twice; trying ' + psPref + ' next', 'warn'); }
       else noteAttach(true);
       if(!ok){

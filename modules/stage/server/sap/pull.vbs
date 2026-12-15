@@ -95,6 +95,12 @@ Dim WtConf         : WtConf         = CLng(Arg("WtConf", "0"))
 Dim WtConfBackDays : WtConfBackDays = CLng(Arg("WtConfBackDays", "21"))
 Dim WtConfFrom     : WtConfFrom     = Arg("WtConfFrom", "")
 Dim WtConfTo       : WtConfTo       = Arg("WtConfTo", "")
+' The task exports are the slow ones - minutes, against about a minute for
+' the lanes - and only the picker and packer pages need them. The host asks
+' for them every few minutes (/Tasks:1) and in between a cycle is just the
+' lanes and the orders, so a lane a driver empties shows clear on the TV in
+' a couple of minutes instead of waiting behind the task export (Dec 2026).
+Dim Tasks       : Tasks       = CLng(Arg("Tasks", "1"))
 Dim Recycle     : Recycle     = CLng(Arg("Recycle", "0"))      ' 1 = open a fresh session this cycle and close the old one
 Dim MemoryPopupSeen : MemoryPopupSeen = False
 Dim BinPatterns : BinPatterns = Arg("BinPatterns", "e*,I*,D8*,F*,TOTE*")
@@ -1947,18 +1953,33 @@ Select Case Action
     okOrd = RunOrders()
     DismissPopups
     SleepMs SwitchMs
-    okWT = RunWhTask()
-    DismissPopups
+    okWT = False
     okWTC = False
-    If WtConf <> 0 Then
-      SleepMs SwitchMs
-      okWTC = RunWhTaskConfirmed()
+    If Tasks <> 0 Then
+      okWT = RunWhTask()
       DismissPopups
+      ' the task export kept the lanes waiting for minutes: take them again
+      ' before the confirmed export, so the floor is never that far behind
+      SleepMs SwitchMs
+      If RunHU() Then okHU = True
+      DismissPopups
+      SleepMs SwitchMs
+      If RunOrders() Then okOrd = True
+      DismissPopups
+      If WtConf <> 0 Then
+        SleepMs SwitchMs
+        okWTC = RunWhTaskConfirmed()
+        DismissPopups
+      End If
     End If
     If MemoryPopupSeen Then RecycleSession "SAP reported no memory available"
     KeepAwake
     Phase "done"
-    Info "cycle done: HU=" & okHU & " orders=" & okOrd & " tasks=" & okWT & IIf(WtConf <> 0, " confirmed=" & okWTC, "")
+    If Tasks <> 0 Then
+      Info "cycle done: HU=" & okHU & " orders=" & okOrd & " tasks=" & okWT & IIf(WtConf <> 0, " confirmed=" & okWTC, "")
+    Else
+      Info "lanes cycle done: HU=" & okHU & " orders=" & okOrd & " (tasks not due)"
+    End If
     If Not (okHU Or okOrd Or okWT) Then Fail "no export succeeded this cycle" : WScript.Quit 1
     WScript.Quit 0
 End Select
