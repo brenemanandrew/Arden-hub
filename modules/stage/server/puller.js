@@ -79,7 +79,8 @@ class Puller extends EventEmitter {
     return { enabled: !!d.enabled, everyMin: +d.everyMin || 30, lastAt: this.delAt || null,
              running: !!this.delBusy, lastOk: this.delOk == null ? null : !!this.delOk };
   }
-  status(){ return Object.assign({ enabled: !!this.pcfg.enabled, intervalSec: this.pcfg.intervalSec, tasksEveryMin: this.tasksEveryMin(), held: !!this.held, standby: !!this.standby }, this.st); }
+  status(){ return Object.assign({ enabled: !!this.pcfg.enabled, intervalSec: this.pcfg.intervalSec, tasksEveryMin: this.tasksEveryMin(), held: !!this.held, standby: !!this.standby,
+    fast: this.fastStatus ? this.fastStatus() : undefined }, this.st); }
   /* What the service is holding, once per 250 MB step. On 26 Oct 2026 it
      reached node's ceiling and aborted mid-read: the line before FATAL
      ERROR was a routine export, so the log said nothing about a climb
@@ -190,6 +191,8 @@ class Puller extends EventEmitter {
         '/BinPatterns:' + (p.binPatterns || []).join(','),
         /* the slow task exports only when they are due; the lanes every cycle */
         '/Tasks:' + (action === 'pull' && !this.cycleTasks ? 0 : 1),
+        /* the fast lane's own SAP window, which every other job leaves alone */
+        '/AvoidSession:' + q(this.fastSession ? this.fastSession() : ''),
         /* a fresh SAP session on a schedule, and at once after SAP said it
            had no memory left, which is what used to end the pull overnight */
         '/Recycle:' + ((action === 'pull' && (this.recycleNext ||

@@ -39,6 +39,11 @@ class Ingest extends EventEmitter {
     this.log = log || (() => {});
     this.version = 0;
     this.files = { stage: blank(), orders: blank(), wh: blank() };
+    /* What the main cycle's own files hold, before the fast lane is laid
+       over them. this.files.stage and .orders are what everyone reads; for
+       those two kinds they are built from main + fast (compose). */
+    this.main = {};
+    this.fast = { stage: null, orders: null };
     this.derived = { lanes: null, orders: null, at: null };
     this.timer = null;
     this.watcher = null;
@@ -99,6 +104,13 @@ class Ingest extends EventEmitter {
         for(const kind of ['stage', 'orders', 'wh']){
           if(this.readOne(kind)) changed = true;
         }
+        for(const kind of ['stage', 'orders']){
+          if(this.readFast(kind)) changed = true;
+        }
+        /* a fast loop that has stopped hands the lanes back to the main files */
+        const lapsed = (this.files.stage && this.files.stage.fast && !this.fastLive('stage')) || (this.files.orders && this.files.orders.fast && !this.fastLive('orders'));
+        if(lapsed){ changed = true; this.log('fast lane: no fresh file for ' + (((this.cfg.get().pull || {}).fast || {}).maxAgeMin || 3) + ' minutes; the lanes come from the main export again'); }
+        if(changed) this.compose();
         if(this.readConfirmed()) changed = true;
       }
     }catch(e){ this.log('ingest error: ' + (e && e.message)); }
@@ -122,23 +134,23 @@ class Ingest extends EventEmitter {
     if(this.pending){ this.pending = false; setImmediate(() => this.refresh()); }
   }
   readOne(kind){
-    const cur = this.files[kind];
+    const cur = this.main[kind] || this.files[kind];
     const loc = this.locate(kind);
     if(!loc){
       if(cur.status === 'not found') return false;
-      this.files[kind] = Object.assign(blank(), { status: 'not found', name: this.fileName(kind) });
+      this.setMain(kind, Object.assign(blank(), { status: 'not found', name: this.fileName(kind) }));
       return true;
     }
     const mtime = loc.st.mtimeMs, size = loc.st.size;
     if(cur.name === loc.name && cur.mtime === mtime && cur.size === size) return false;   // unchanged
     const rec = Object.assign(blank(), { name: loc.name, path: loc.path, mtime, size, readAt: Date.now() });
-    if(size === 0){ rec.status = 'empty file'; this.files[kind] = rec; return true; }
+    if(size === 0){ rec.status = 'empty file'; this.setMain(kind, rec); return true; }
     let buf;
     try{ buf = fs.readFileSync(loc.path); }
     catch(e){
       // being written or locked: keep the last good read, try again on the next tick
       if(cur.status === 'ok'){ this.log(kind + ': ' + loc.name + ' locked, keeping last good read'); return false; }
-      rec.status = 'unreadable'; rec.error = e.message; this.files[kind] = rec; return true;
+      rec.status = 'unreadable'; rec.error = e.message; this.setMain(kind, rec); return true;
     }
     try{
       const rows = rowsFromBuffer(buf, loc.name);
@@ -150,7 +162,7 @@ class Ingest extends EventEmitter {
         this.log(kind + ': ' + rec.error + ' - board keeps the previous ' + label(kind) + ' data');
         // keep serving the previous good rows, report the problem
         if(cur.status === 'ok' && cur.rows){ rec.rows = cur.rows; rec.hIdx = cur.hIdx; rec.rowCount = cur.rowCount; rec.status = 'wrong file'; }
-        this.files[kind] = rec; return true;
+        this.setMain(kind, rec); return true;
       }
       const hIdx = kind === 'stage' ? model.headerIndex(rows, ['handling unit', 'storage bin'], 6)
                  : kind === 'orders' ? model.headerIndex(rows, ['consolidation', 'picking', 'document'], 8)
@@ -166,8 +178,70 @@ class Ingest extends EventEmitter {
       if(cur.status === 'ok' && cur.rows){ rec.rows = cur.rows; rec.full = cur.full; rec.rowCount = cur.rowCount; rec.hIdx = cur.hIdx; }
       this.log(kind + ': parse failed for ' + loc.name + ': ' + e.message);
     }
-    this.files[kind] = rec;
+    this.setMain(kind, rec);
     return true;
+  }
+  setMain(kind, rec){ this.main[kind] = rec; this.files[kind] = rec; }
+  /* The fast lane (server/fastlane.js) keeps the staging lanes and the
+     orders fresh from a second SAP window, as plain text files beside the
+     main exports. Read the same way, kept apart, and laid over the main
+     files by compose(). While the fast loop is alive its rows always win:
+     a file's time is when it was saved, not when SAP was asked, and the
+     main export's snapshot is a good half minute older than its file - a
+     newer-file-wins rule would flick totes off and back on, and log a clear
+     that never happened. A fast file older than fast.maxAgeMin (3) is a
+     loop that has stopped, and the main files speak for themselves. */
+  fastName(kind){ const f = this.cfg.get().files || {}; return kind === 'stage' ? (f.stageFast || 'HU STAGING fast.txt') : (f.ordersFast || 'Orders fast.txt'); }
+  readFast(kind){
+    const name = this.fastName(kind);
+    const p = path.join(this.reportDir, name);
+    const cur = this.fast[kind];
+    let st; try{ st = fs.statSync(p); }catch(e){ if(cur){ this.fast[kind] = null; return true; } return false; }
+    if(!st.isFile() || !st.size) return false;
+    if(cur && cur.mtime === st.mtimeMs && cur.size === st.size) return false;
+    let rows;
+    try{ rows = rowsFromBuffer(fs.readFileSync(p), name); }
+    catch(e){ return false; }     // still being written: the next tick has it
+    /* SAP's text save puts a title line above the header ("Handling units
+       ..."), so the header is the first row where every one of these is a
+       column of its own, not the first line that mentions one */
+    const hIdx = headerRow(rows, kind === 'stage' ? ['handling unit', 'storage bin', 'consolidation group'] : ['consolidation group', 'picking status'], 12);
+    if(hIdx < 0){
+      if(!cur || cur.error !== 'no header') this.log('fast lane: ' + name + ' has no ' + (kind === 'stage' ? 'Handling Unit / Storage Bin' : 'order') + ' header; ignored');
+      this.fast[kind] = { name, mtime: st.mtimeMs, size: st.size, rows: null, error: 'no header' };
+      return !!(cur && cur.rows);
+    }
+    const full = rows.slice(hIdx);
+    this.fast[kind] = { name, mtime: st.mtimeMs, size: st.size, rows: full, rowCount: full.length - 1, error: '' };
+    return true;
+  }
+  fastLive(kind){
+    const f = this.fast[kind];
+    if(!f || !f.rows) return null;
+    const maxMin = +((this.cfg.get().pull || {}).fast || {}).maxAgeMin || 3;
+    return Date.now() - f.mtime <= maxMin * 60000 ? f : null;
+  }
+  /* What everyone reads for the lanes and the orders: the main export, with
+     the fast lane's rows put in wherever they are newer. The lanes the fast
+     loop asks for (fast.bins, E* unless set) are taken from its file whole;
+     every other bin - the pick faces, the induct, the problem solve lanes
+     it does not ask for - still comes from the main export. The orders are
+     the same report either way, so the fast one is used while it is alive. */
+  compose(){
+    const m = this.main.stage, fs_ = this.fastLive('stage');
+    if(fs_ && m && m.status === 'ok' && m.full){
+      const bins = ((this.cfg.get().pull || {}).fast || {}).bins || ['E*'];
+      const merged = mergeStage(m.full, fs_.rows, bins);
+      if(merged){
+        this.files.stage = Object.assign({}, m, { full: merged, rows: reduce(merged, KEEP.stage, 0), hIdx: 0, rowCount: merged.length - 1,
+          mtime: fs_.mtime, fast: { name: fs_.name, mtime: fs_.mtime, rows: fs_.rowCount, mainMtime: m.mtime } });
+      } else this.files.stage = m;
+    } else if(m) this.files.stage = m;
+    const o = this.main.orders, fo = this.fastLive('orders');
+    if(fo){
+      this.files.orders = Object.assign(blank(), { status: 'ok', name: fo.name, path: path.join(this.reportDir, fo.name), mtime: fo.mtime, size: fo.size,
+        rowCount: fo.rowCount, rows: reduce(fo.rows, KEEP.orders, 0), full: fo.rows, hIdx: 0, readAt: Date.now(), fast: { name: fo.name, mtime: fo.mtime } });
+    } else if(o) this.files.orders = o;
   }
   /* The second task export: what was confirmed today, whatever day the task
      was created. It is not a file of its own to any reader. Its rows go into
@@ -206,7 +280,7 @@ class Ingest extends EventEmitter {
     for(const k of Object.keys(this.files)){
       const f = this.files[k];
       out.files[k] = { status: f.status, name: f.name, mtime: f.mtime, size: f.size, rows: f.rowCount, error: f.error || '', readAt: f.readAt,
-                       data: f.rows || null };
+                       fast: f.fast || undefined, data: f.rows || null };
     }
     return out;
   }
@@ -214,7 +288,7 @@ class Ingest extends EventEmitter {
     const out = {};
     for(const k of Object.keys(this.files)){
       const f = this.files[k];
-      out[k] = { status: f.status, name: f.name, mtime: f.mtime, size: f.size, rows: f.rowCount, error: f.error || '', readAt: f.readAt };
+      out[k] = { status: f.status, name: f.name, mtime: f.mtime, size: f.size, rows: f.rowCount, error: f.error || '', readAt: f.readAt, fast: f.fast || undefined };
     }
     return out;
   }
@@ -226,7 +300,48 @@ class Ingest extends EventEmitter {
   }
 }
 
+/* The main HU export with the fast lane's bins swapped in. Columns are
+   matched by header name, so the two files need not be laid out alike;
+   null when the fast file lacks a column the lanes cannot do without. */
+function headerRow(rows, names, within){
+  for(let i = 0; i < Math.min(rows.length, within); i++){
+    const H = model.norm(rows[i] || []);
+    if(names.every(n => H.some(h => h === n || h.indexOf(n) === 0))) return i;
+  }
+  return -1;
+}
+function binMatcher(bins){
+  const parts = (bins || []).map(b => String(b).trim()).filter(Boolean)
+    .map(b => b.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*'));
+  return parts.length ? new RegExp('^(' + parts.join('|') + ')$', 'i') : null;
+}
+function mergeStage(mainRows, fastRows, bins){
+  const re = binMatcher(bins);
+  if(!re) return null;
+  const hm = model.headerIndex(mainRows, ['handling unit', 'storage bin'], 8);
+  if(hm < 0) return null;
+  const HM = model.norm(mainRows[hm]), HF = model.norm(fastRows[0]);
+  const binM = HM.indexOf('storage bin'), binF = HF.indexOf('storage bin');
+  const need = ['handling unit', 'storage bin', 'consolidation group'];
+  if(binM < 0 || binF < 0 || need.some(n => HF.indexOf(n) < 0 && !HF.some(h => h.indexOf(n) === 0))) return null;
+  /* for every main column, where the same heading sits in the fast file */
+  const map = HM.map(h => { if(!h) return -1; let j = HF.indexOf(h); if(j < 0) j = HF.findIndex(x => x && (x.indexOf(h) === 0 || h.indexOf(x) === 0)); return j; });
+  const out = [mainRows[hm]];
+  for(let i = hm + 1; i < mainRows.length; i++){
+    const r = mainRows[i] || [];
+    if(re.test(String(r[binM] == null ? '' : r[binM]).trim())) continue;
+    out.push(r);
+  }
+  for(let i = 1; i < fastRows.length; i++){
+    const r = fastRows[i] || [];
+    const bin = String(r[binF] == null ? '' : r[binF]).trim();
+    if(!bin || !re.test(bin)) continue;    // a total line, a blank, or a bin it was not asked for
+    out.push(map.map(j => (j >= 0 && r[j] != null ? r[j] : '')));
+  }
+  return out;
+}
+
 function blank(){ return { status: 'not read', name: '', path: '', mtime: null, size: null, rowCount: null, rows: null, full: null, hIdx: -1, error: '', readAt: null }; }
 function label(k){ return k === 'stage' ? 'HU staging' : k === 'orders' ? 'order' : k === 'wh' ? 'warehouse task' : k; }
 
-module.exports = { Ingest };
+module.exports = { Ingest, mergeStage, binMatcher };

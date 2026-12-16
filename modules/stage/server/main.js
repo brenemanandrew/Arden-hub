@@ -17,6 +17,8 @@ const { Dwell } = require('./dwell');
 const { LinesSeen } = require('./lines');
 const { TasksSeen } = require('./tasks');
 const { Puller } = require('./puller');
+const { FastLane } = require('./fastlane');
+const { Tidy } = require('./tidy');
 const { Settings } = require('./settings');
 const { Api } = require('./http');
 const { CloudPush, CloudStore } = require('./cloud');
@@ -178,6 +180,11 @@ async function main(){
     app.awake = new Awake(app, log).start();
     /* commands from afar: the cloud copy's push replies, and a watched folder */
     app.commands = new Commands(app, log).start();
+    /* the fast lane: a second SAP window for the staging lanes alone (off
+       unless pull.fast.enabled), and the tidy-up and reset hotkeys for a PC
+       that does nothing but run this */
+    app.fastlane = new FastLane(app, log);
+    app.tidy = new Tidy(app, log);
     app.eos = new Eos(app, log);
     app.eos.onWritten = () => { api.broadcast('status', api.statusPayload()); cloud.schedule(); };
     app.eos.start();
@@ -229,13 +236,16 @@ async function main(){
   app.ingest.start();
   if(!cloudMode){
     // one feeder at a time: if another PC is feeding the cloud copy, stand by before ever touching SAP
-    app.cloud.probeAtStart().then(() => app.puller.start());
+    app.cloud.probeAtStart().then(() => { app.puller.start(); app.fastlane.start(); });
+    app.tidy.start();
   }
   /* reportDir goes in here for anything else on this PC that reads the
      same exports - Arden Pack, chiefly. It defaults to wherever this
      program was unzipped, so it is different on every machine and a
      second app guessing at it reads an empty folder and shows an empty
      board with nothing anywhere saying why. */
+  /* started again after Ctrl+Alt+Shift+K: the keep-alive may look after it again */
+  try{ fs.unlinkSync(path.join(require('./config').APP_ROOT, 'keepalive-stopped')); }catch(e){}
   fs.writeFileSync(path.join(cfg.dataDir, 'server.json'), JSON.stringify({
     pid: process.pid, port: cfg.get().port, started: Date.now(),
     addresses: api.addresses(), reportDir: cfg.get().reportDir, dataDir: cfg.dataDir,
@@ -264,6 +274,8 @@ async function main(){
     if(app.commands) app.commands.stop();
     log('shutting down' + (typeof why === 'string' && why ? ': ' + why : ''));
     if(!cloudMode) app.puller.stop();
+    if(app.fastlane) app.fastlane.stop();
+    if(app.tidy) app.tidy.stop();
     /* a held history write is flushed before the process goes, so a restart
        never costs the day it was in the middle of */
     try{ app.pickers && app.pickers.flushSave(); }catch(e){}

@@ -199,7 +199,17 @@ function isXlsx(buf){ return buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4
 function rowsFromBuffer(buf, name){
   if(isXlsx(buf)) return rowsFromXlsx(buf);
   if(/\.xlsx?$/i.test(name || '')) throw new Error('not a valid workbook (zip signature missing)');
-  return rowsFromText(buf.toString('utf8'));
+  return rowsFromText(textOf(buf));
+}
+/* SAP's "save to local file" writes whatever encoding the user's SAP GUI is
+   set to: UTF-8 (with or without a BOM), UTF-16 with a BOM, or the Windows
+   code page. Read by the mark at the front, and fall back to UTF-8. */
+function textOf(buf){
+  if(buf.length >= 2 && buf[0] === 0xFF && buf[1] === 0xFE) return buf.slice(2).toString('utf16le');
+  if(buf.length >= 2 && buf[0] === 0xFE && buf[1] === 0xFF){ const b = Buffer.from(buf.slice(2, 2 + ((buf.length - 2) & ~1))); b.swap16(); return b.toString('utf16le'); }
+  if(buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) return buf.slice(3).toString('utf8');
+  const s = buf.toString('utf8');
+  return s.indexOf('\uFFFD') >= 0 ? buf.toString('latin1') : s;
 }
 
 module.exports = { rowsFromBuffer, rowsFromXlsx, rowsFromText, isXlsx, sheetsFromXlsx };

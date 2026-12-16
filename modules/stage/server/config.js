@@ -120,7 +120,10 @@ const DEFAULTS = {
       orders: { key: 'N000000011', expand: [], label: '', parent: '' },
       wt:     { key: 'N000000275', expand: ['N000000108'], label: 'Warehouse Task', parent: 'Documents' }
     },
-    binPatterns: ['e*', 'I*', 'D8*', 'F*', 'TOTE*']
+    binPatterns: ['e*', 'I*', 'D8*', 'F*', 'TOTE*'],
+    /* the fast lane (server/fastlane.js): a second SAP window that takes only
+       the staging lanes and the orders, every intervalSec, for Next Up */
+    fast: { enabled: false, intervalSec: 10, bins: ['E*'], orders: true, maxAgeMin: 3, recycleEvery: 240 }
   },
   dwell: { capHours: 50, windowDays: 30, gapHours: 2 },
   compat: { writeLegacyFiles: true },  // hu_heartbeat.txt / sap_status.txt for the old board
@@ -180,6 +183,9 @@ const DEFAULTS = {
      copy, and to a folder on this PC. These two stay blank unless somebody
      wants them somewhere other than the data folder - a share, a second
      drive - in which case a path is typed on the Admin page. */
+  /* tidying the host PC (server/tidy.js): 'host' = only on the PC that pulls
+     SAP and feeds the cloud copy; true / false force it */
+  tidy: { enabled: 'host', everyMin: 15, kill: ['ms-teams', 'Teams'], keep: ['Arden Ops', 'Hubbell', 'Okta', 'SAP', 'localhost'], browsers: true, hotkeys: true },
   /* when a backup is taken. Every one of these is a moment the data is
      worth more than it was a minute ago, or the last moment there is. */
   backup: { dir: '', reportsDir: '', onShiftEnd: true, onSapDown: true,
@@ -325,6 +331,16 @@ function sanitize(p){
       for(const k of ['variant', 'pgiVariant', 'delFile', 'pgiFile']) if(typeof q.deliveries[k] === 'string') d[k] = q.deliveries[k];
       o.deliveries = d;
     }
+    if(q.fast && typeof q.fast === 'object'){
+      const f = Object.assign({}, o.fast);
+      if(q.fast.enabled != null) f.enabled = !!q.fast.enabled;
+      if(q.fast.orders != null) f.orders = !!q.fast.orders;
+      if(q.fast.intervalSec != null && isFinite(+q.fast.intervalSec)) f.intervalSec = Math.min(600, Math.max(2, +q.fast.intervalSec));
+      if(q.fast.maxAgeMin != null && isFinite(+q.fast.maxAgeMin)) f.maxAgeMin = Math.min(60, Math.max(1, +q.fast.maxAgeMin));
+      if(q.fast.recycleEvery != null && isFinite(+q.fast.recycleEvery)) f.recycleEvery = Math.max(0, Math.round(+q.fast.recycleEvery));
+      if(Array.isArray(q.fast.bins)){ const b = q.fast.bins.map(String).map(x => x.trim()).filter(Boolean).slice(0, 6); if(b.length) f.bins = b; }
+      o.fast = f;
+    }
     if(q.awake && typeof q.awake === 'object'){
       const a = Object.assign({}, o.awake);
       for(const k of ['enabled', 'display', 'scheme']) if(k in q.awake) a[k] = !!q.awake[k];
@@ -437,6 +453,17 @@ function sanitize(p){
       out.pickers.review = rv;
     }
   }
+  if(p.tidy && typeof p.tidy === 'object'){
+    const t = {}, q = p.tidy;
+    if(q.enabled === 'host' || q.enabled === true || q.enabled === false) t.enabled = q.enabled;
+    if(q.everyMin != null && isFinite(+q.everyMin)) t.everyMin = Math.min(240, Math.max(1, Math.round(+q.everyMin)));
+    const list = v => v.map(String).map(x => x.trim()).filter(Boolean).slice(0, 20);
+    if(Array.isArray(q.kill)) t.kill = list(q.kill).map(x => x.replace(/\.exe$/i, ''));
+    if(Array.isArray(q.keep)) t.keep = list(q.keep);
+    if(q.browsers != null) t.browsers = !!q.browsers;
+    if(q.hotkeys != null) t.hotkeys = !!q.hotkeys;
+    out.tidy = t;
+  }
   if(p.cloud && typeof p.cloud === 'object'){
     out.cloud = {};
     if(p.cloud.enabled != null) out.cloud.enabled = !!p.cloud.enabled;
@@ -539,4 +566,4 @@ function migrateReportDir(cfg, log, legacy, target){
   return { from, to, moved, kept, failed };
 }
 
-module.exports = { Config, DEFAULTS, deepMerge, migrateReportDir, APP_ROOT, LEGACY_REPORT_DIR };
+module.exports = { Config, DEFAULTS, deepMerge, migrateReportDir, APP_ROOT, LEGACY_REPORT_DIR, sanitize };

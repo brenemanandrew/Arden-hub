@@ -101,6 +101,16 @@ Dim WtConfTo       : WtConfTo       = Arg("WtConfTo", "")
 ' lanes and the orders, so a lane a driver empties shows clear on the TV in
 ' a couple of minutes instead of waiting behind the task export (Dec 2026).
 Dim Tasks       : Tasks       = CLng(Arg("Tasks", "1"))
+' ---- the fast lane (Dec 2026) --------------------------------------------
+' A second SAP window on the same login that only ever takes the staging
+' lanes and the orders, as plain text (no Excel, so it can never trip over
+' the main cycle's Excel export), every few seconds, for Next Up on the TVs.
+' The main cycle is told which window that is (/AvoidSession) and leaves it
+' alone; the fast loop is told the same (/FastSession) and uses only it.
+Dim ExportMode  : ExportMode  = LCase(Arg("ExportMode", "xxl"))   ' xxl (Excel, the main cycle) or text
+Dim FastSession : FastSession = Arg("FastSession", "")
+Dim AvoidSession : AvoidSession = Arg("AvoidSession", "")
+Dim FastOrders  : FastOrders  = CLng(Arg("FastOrders", "1"))
 Dim Recycle     : Recycle     = CLng(Arg("Recycle", "0"))      ' 1 = open a fresh session this cycle and close the old one
 Dim MemoryPopupSeen : MemoryPopupSeen = False
 Dim BinPatterns : BinPatterns = Arg("BinPatterns", "e*,I*,D8*,F*,TOTE*")
@@ -256,6 +266,9 @@ Sub PickSession()
         Set sess = Nothing : Set sess = conn.Children(si)
         If Err.Number <> 0 Then Err.Clear
         If Not sess Is Nothing Then
+          If AvoidSession <> "" And LCase(SessId(sess)) = LCase(AvoidSession) Then Set sess = Nothing
+        End If
+        If Not sess Is Nothing Then
           tc = "" : tc = UCase(Trim(sess.Info.Transaction & "")) : Err.Clear
           If InStr(tc, "MON") > 0 Then
             Set connection = conn : Set session = sess
@@ -279,10 +292,121 @@ Sub PickSession()
     Info "session: using " & bestWhy
   Else
     Set connection = application.Children(0) : Set session = connection.Children(0)
+    If AvoidSession <> "" And LCase(SessId(session)) = LCase(AvoidSession) Then Set session = connection.Children(1)
     Err.Clear
-    Info "session: falling back to connection 0 session 0 (" & Tcode() & ")"
+    Info "session: falling back to the first SAP window (" & Tcode() & ")"
   End If
 End Sub
+Function SessId(sess)
+  On Error Resume Next
+  SessId = "" : SessId = sess.Id & ""
+  Err.Clear
+End Function
+
+' The fast lane's own window. The one it was given if that still exists;
+' otherwise a new window opened on the same login (SAP allows six), whose
+' id is handed back so the service can tell both loops.
+Function UseFastSession()
+  On Error Resume Next
+  Dim s, ci, cCount, conn, before, after, tries, src, probe
+  UseFastSession = False
+  If FastSession <> "" Then
+    Set s = Nothing : Set s = application.findById(FastSession) : Err.Clear
+    If Not s Is Nothing Then
+      probe = s.findById("wnd[0]").Text
+      If Err.Number = 0 Then
+        Set session = s : Set connection = s.Parent : Err.Clear
+        UseFastSession = True
+        Exit Function
+      End If
+      Err.Clear
+    End If
+    Info "fast: window " & FastSession & " is gone; opening another"
+  End If
+  ' the connection the main cycle works on: the first with a window open
+  Set conn = Nothing
+  cCount = 0 : cCount = application.Children.Count : Err.Clear
+  For ci = 0 To cCount - 1
+    Set conn = application.Children(ci) : Err.Clear
+    before = 0 : before = conn.Children.Count : Err.Clear
+    If before > 0 Then Exit For
+    Set conn = Nothing
+  Next
+  If conn Is Nothing Then ErrLog "fast: no SAP login to open a window on" : Exit Function
+  If before >= 6 Then ErrLog "fast: SAP already has 6 windows open on this login, the most it allows; close one" : Exit Function
+  Set src = conn.Children(before - 1) : Err.Clear
+  src.createSession
+  If Err.Number <> 0 Then ErrLog "fast: could not open a window: " & Err.Description : Err.Clear : Exit Function
+  after = before
+  For tries = 1 To 30
+    SleepMs 500
+    after = conn.Children.Count : Err.Clear
+    If after > before Then Exit For
+  Next
+  If after <= before Then ErrLog "fast: no new SAP window appeared after 15 s" : Exit Function
+  Set s = Nothing : Set s = conn.Children(after - 1) : Err.Clear
+  If s Is Nothing Then ErrLog "fast: could not take hold of the new window" : Exit Function
+  Set session = s : Set connection = conn
+  SleepMs 1500
+  Emit "{""t"":""fastsession"",""id"":""" & J(SessId(s)) & """}"
+  Info "fast: opened its own SAP window " & SessId(s)
+  UseFastSession = True
+End Function
+
+' Save the grid on screen as tab-separated text. SAP's own "local file"
+' save, so no Excel is started and nothing the main cycle has open in Excel
+' can be closed under it. True when the file landed in the report folder.
+Function ExportGridText(g, fname)
+  On Error Resume Next
+  Dim i, rid, lab, picked, waited, base
+  ExportGridText = False
+  Err.Clear
+  g.contextMenu
+  g.selectContextMenuItem "&PC"
+  If Err.Number <> 0 Then
+    Err.Clear
+    g.pressToolbarContextButton "&MB_EXPORT"
+    g.selectContextMenuItem "&PC"
+  End If
+  If Err.Number <> 0 Then Warn "text export: no 'local file' on this grid: " & Err.Description : Err.Clear : Exit Function
+  SleepMs 400
+  ' the format list: pick "Text with Tabs" by its label, not its position
+  picked = False
+  base = "wnd[1]/usr/subSUBSCREEN_STEPLOOP:SAPLSPO5:0150/sub:SAPLSPO5:0150/"
+  For i = 0 To 6
+    rid = base & "radSPOPLI-SELFLAG[" & i & ",0]"
+    If Exists(rid) Then
+      lab = "" : lab = session.findById(base & "txtSPOPLI-SELTEXT[" & i & ",0]").Text : Err.Clear
+      If InStr(LCase(lab), "tab") > 0 Then
+        session.findById(rid).select : Err.Clear
+        picked = True
+        Exit For
+      End If
+    End If
+  Next
+  If Not picked Then
+    rid = base & "radSPOPLI-SELFLAG[1,0]"
+    If Exists(rid) Then session.findById(rid).select : picked = True : Err.Clear
+  End If
+  If Not picked Then Warn "text export: the format list did not show" : DismissPopups : Exit Function
+  Press "wnd[1]/tbar[0]/btn[0]"
+  SleepMs 400
+  EnsureTmpDir
+  If fso.FileExists(TmpDir & "\" & fname) Then fso.DeleteFile TmpDir & "\" & fname, True
+  Err.Clear
+  session.findById("wnd[1]/usr/ctxtDY_PATH").text = TmpDir
+  session.findById("wnd[1]/usr/ctxtDY_FILENAME").text = fname
+  If Err.Number <> 0 Then Warn "text export: path and name for " & fname & " FAILED: " & Err.Description : Err.Clear : DismissPopups : Exit Function
+  If Exists("wnd[1]/usr/ctxtDY_FILE_ENCODING") Then session.findById("wnd[1]/usr/ctxtDY_FILE_ENCODING").text = "4110" : Err.Clear
+  Press "wnd[1]/tbar[0]/btn[11]"
+  For waited = 0 To 40
+    If fso.FileExists(TmpDir & "\" & fname) Then Exit For
+    SleepMs 250
+  Next
+  DismissPopups
+  SleepMs 300
+  ExportGridText = SwapIntoPlace(fname)
+End Function
 
 Function HasModal()
   HasModal = Exists("wnd[1]")
@@ -1343,6 +1467,10 @@ Function RunHU()
   If g Is Nothing Then ErrLog "HU: no handling unit grid on screen; leaving the previous file alone" : Exit Function
   Err.Clear
   g.setCurrentCell 5, "FLGMOVE"
+  If ExportMode = "text" Then
+    RunHU = ExportGridText(g, StageFile)
+    Exit Function
+  End If
   g.contextMenu
   g.selectContextMenuItem "&XXL"
   If Err.Number <> 0 Then Warn "HU: open export menu FAILED: " & Err.Description : Err.Clear : Exit Function
@@ -1388,6 +1516,10 @@ Function RunOrders()
   If g Is Nothing Then ErrLog "Orders: no order grid on screen; leaving the previous file alone" : Exit Function
   Err.Clear
   g.setCurrentCell 5, "STATUS_PICKING"
+  If ExportMode = "text" Then
+    RunOrders = ExportGridText(g, OrdersFile)
+    Exit Function
+  End If
   g.contextMenu
   g.selectContextMenuItem "&XXL"
   If Err.Number <> 0 Then Warn "Orders: open export menu FAILED: " & Err.Description : Err.Clear : Exit Function
@@ -1919,6 +2051,32 @@ Select Case Action
   ' /StageFile of its own and the answer is what is standing at the pack
   ' benches, which the staging pull never sees because it only ever asks
   ' for the lanes.
+  ' The fast lane: its own window, the lanes and (if asked) the orders, as
+  ' text. Exit 6 when no window of its own could be had.
+  Case "fast"
+    Phase "attaching"
+    If Not Attach() Then WScript.Quit 2
+    If Not UseFastSession() Then WScript.Quit 6
+    DismissPopups
+    ' now and then a fresh window, which hands back the memory a long-lived
+    ' SAP window hoards (the same reason the main cycle does it)
+    If Recycle <> 0 Then
+      RecycleSession "fast lane refresh"
+      Emit "{""t"":""fastsession"",""id"":""" & J(SessId(session)) & """}"
+    End If
+    Set t = GoToMonitorTree()
+    If t Is Nothing Then Fail "fast: could not reach the warehouse monitor" : WScript.Quit 4
+    okHU = RunHU()
+    DismissPopups
+    okOrd = False
+    If FastOrders <> 0 Then
+      okOrd = RunOrders()
+      DismissPopups
+    End If
+    Phase "done"
+    Emit "{""t"":""fastdone"",""hu"":" & LCase(CStr(okHU)) & ",""orders"":" & LCase(CStr(okOrd)) & "}"
+    If Not (okHU Or okOrd) Then WScript.Quit 1
+    WScript.Quit 0
   Case "hu"
     Phase "attaching"
     SuppressExcelFormatWarning

@@ -38,11 +38,27 @@ const COMMANDS = [
     run: (app, why) => restartService(app, why) },
   { name: 'pull-now',        lab: 'Pull from SAP now',    match: /^pull[\s_-]*now/i,
     run: (app, why) => { if(!app.puller) return { ok: false, why: 'no puller on this copy' }; app.puller.pullNow(); return { ok: true, why: 'a cycle was started' }; } },
+  /* the fast lane trial: switched on and off from afar, so nobody has to be
+     at the host to try it or to take it back out */
+  { name: 'fast-on',         lab: 'Fast lane on',         match: /^fast[\s_-]*(lane[\s_-]*)?on/i,
+    run: app => setFast(app, true) },
+  { name: 'fast-off',        lab: 'Fast lane off',        match: /^fast[\s_-]*(lane[\s_-]*)?off/i,
+    run: app => setFast(app, false) },
+  { name: 'tidy-now',        lab: 'Tidy the PC now',      match: /^tidy/i,
+    run: app => { if(!app.tidy) return { ok: false, why: 'no tidy-up on this copy' }; app.tidy.run('asked for'); return { ok: true, why: 'tidy-up started' }; } },
   { name: 'backup-now',      lab: 'Back up now',          match: /^back[\s_-]*up/i,
     run: (app, why) => { if(!app.backup) return { ok: false, why: 'no backups on this copy' }; const r = app.backup.run(why); return { ok: !!r.ok, why: r.ok ? (r.days + ' days of history, ' + Math.round(r.bytes / 1024) + ' KB') : r.error }; } }
 ];
 const byName = n => COMMANDS.find(c => c.name === n);
 const byFile = n => COMMANDS.find(c => c.match.test(String(n || '').replace(/\.[a-z0-9]+$/i, '').trim()));
+
+function setFast(app, on){
+  if(!app.fastlane) return { ok: false, why: 'no fast lane on this copy' };
+  try{ app.cfg.update({ pull: { fast: { enabled: !!on } } }); }catch(e){ return { ok: false, why: e.message }; }
+  if(on){ app.fastlane.stopped = false; app.fastlane.schedule(500); return { ok: true, why: 'fast lane switched on; its first pass opens its own SAP window' }; }
+  app.fastlane.stop();
+  return { ok: true, why: 'fast lane switched off; the lanes come from the main export again within a few minutes' };
+}
 
 /* Starting over is: start a new copy, which asks this one to stop (that is
    what a start does since the handover went in). If the new one never comes
