@@ -333,8 +333,17 @@ const ALIASES = {
   'sales order': ['sls order', 'sales ord.', 'sales doc.'],
   'changed by': ['chngd by', 'changed b.'], 'changed on': ['chngd on', 'changed o.'], 'changed at': ['chngd at', 'changed a.'],
   'created by': ['crtd by'], 'created on': ['crtd on'], 'created at': ['crtd at'],
-  'packaging material': ['pack. material', 'packaging mat.', 'pack.mat.', 'pkg material']
+  'packaging material': ['pack. material', 'packaging mat.', 'pack.mat.', 'pkg material'],
+  /* as the host's SAP writes them (Dec 17 2026) */
+  'handling unit type': ['hu type'], 'open hu wt': ['open wt'],
+  'planned goods issue date': ['pl.gi date', 'pl. gi date'], 'manufacturing order': ['man. ord.'],
+  'whse proc. type': ['whseprctpe'], 'sold-to': ['sold'], 'unit of measure': ['unit'],
+  'item type': ['item type']
 };
+['picking'].forEach(a => ALIASES['picking status'].push(a));
+['goods iss.', 'goods iss'].forEach(a => ALIASES['goods issue status'].push(a));
+['pick dt.a.', 'pick dt.a'].forEach(a => ALIASES['actual pick date'].push(a));
+['salesorder'].forEach(a => ALIASES['sales order'].push(a));
 const CANON = {};
 for(const k of Object.keys(ALIASES)){ CANON[k] = k; ALIASES[k].forEach(a => { CANON[a] = k; }); }
 function canonHead(h){
@@ -384,4 +393,4 @@ function mergeStage(mainRows, fastRows, bins){
 function blank(){ return { status: 'not read', name: '', path: '', mtime: null, size: null, rowCount: null, rows: null, full: null, hIdx: -1, error: '', readAt: null }; }
 function label(k){ return k === 'stage' ? 'HU staging' : k === 'orders' ? 'order' : k === 'wh' ? 'warehouse task' : k; }
 
-module.exports = { Ingest, mergeStage, binMatcher };
+module.exports = { Ingest, mergeStage, binMatcher, canonHead };
