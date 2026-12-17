@@ -409,6 +409,20 @@ class Puller extends EventEmitter {
            optimistic costs one cycle, because a window that turns out too
            big narrows straight back on the next wtbig. */
         if(rows > 0 && guess > max * 0.95) break;
+        /* The guess assumes every day is the same size, and today never is:
+           on Dec 17 2026 two days came back at 24.7k, the guess for three
+           said 37k, three came back at 43k - and it went round that loop
+           every other task cycle, losing one export in two. A width that
+           was too big today stays off until the date turns over. */
+        const tooBig = this.wtTooBig;
+        if(tooBig && tooBig.day === new Date().toDateString() && this.wtDays + 1 >= tooBig.days){
+          if(!tooBig.said){
+            tooBig.said = true;
+            this.log('the task export came back at ' + rows.toLocaleString() + ' rows; staying at ' + this.wtDays +
+                     ' day(s) of creation dates for today, since ' + tooBig.days + ' came back at ' + tooBig.rows.toLocaleString() + ' earlier', 'warn');
+          }
+          break;
+        }
         this.wtDays = Math.min(want, this.wtDays + 1);
         this.log('the task export came back at ' + rows.toLocaleString() + ' rows, well inside the ' +
                  max.toLocaleString() + ' limit; asking for ' + this.wtDays + ' day(s) of creation dates again' +
@@ -446,6 +460,7 @@ class Puller extends EventEmitter {
         const was = this.wtDays == null ? (this.pcfg.wtBackDays == null ? 3 : this.pcfg.wtBackDays) : this.wtDays;
         const now = Math.max(0, was - 1);
         this.wtDays = now;
+        this.wtTooBig = { days: was, rows: +o.rows || 0, day: new Date().toDateString() };
         this.log('the task export is too big at ' + was + ' day(s) of creation dates (' + (o.rows || 0) +
                  ' rows); asking for ' + now + ' from here. Settings has the task lookback if you want it back.', 'warn');
         this.emit('status');
