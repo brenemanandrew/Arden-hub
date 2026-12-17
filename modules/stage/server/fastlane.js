@@ -45,7 +45,11 @@ class FastLane {
     }
   }
   cfg(){ return Object.assign({}, DEFAULTS, ((this.app.cfg.get().pull || {}).fast) || {}); }
-  status(){ const c = this.cfg(); return Object.assign({ enabled: !!c.enabled, intervalSec: c.intervalSec, bins: c.bins, session: this.session }, this.st); }
+  status(){
+    const c = this.cfg(), ing = this.app.ingest;
+    let files; try{ files = ing && ing.fastDiag ? ing.fastDiag() : undefined; }catch(e){ files = { error: e.message }; }
+    return Object.assign({ enabled: !!c.enabled, intervalSec: c.intervalSec, bins: c.bins, session: this.session, files }, this.st);
+  }
   start(){ this.stopped = false; this.schedule(5000); return this; }
   /* stopped stays stopped: a pass still finishing must not book the next */
   stop(){

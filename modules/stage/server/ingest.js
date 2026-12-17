@@ -201,19 +201,34 @@ class Ingest extends EventEmitter {
     if(cur && cur.mtime === st.mtimeMs && cur.size === st.size) return false;
     let rows;
     try{ rows = rowsFromBuffer(fs.readFileSync(p), name); }
-    catch(e){ return false; }     // still being written: the next tick has it
+    catch(e){ this.fast[kind] = Object.assign({}, cur || {}, { readError: e.message }); return false; }     // still being written: the next tick has it
     /* SAP's text save puts a title line above the header ("Handling units
        ..."), so the header is the first row where every one of these is a
        column of its own, not the first line that mentions one */
-    const hIdx = headerRow(rows, kind === 'stage' ? ['handling unit', 'storage bin', 'consolidation group'] : ['consolidation group', 'picking status'], 12);
+    const top = rows.slice(0, 4).map(r => (r || []).map(c => String(c == null ? '' : c)).join(' | ').slice(0, 300));
+    const look = rows.slice(0, 12).map(r => (r || []).map(canonHead));     // only for finding the header
+    const hIdx = headerRow(look, kind === 'stage' ? ['handling unit', 'storage bin', 'consolidation group'] : ['consolidation group', 'picking status'], 12);
+    if(hIdx >= 0){ rows = rows.slice(); rows[hIdx] = look[hIdx]; }
     if(hIdx < 0){
+      this.fastTop = Object.assign(this.fastTop || {}, { [kind]: top });
       if(!cur || cur.error !== 'no header') this.log('fast lane: ' + name + ' has no ' + (kind === 'stage' ? 'Handling Unit / Storage Bin' : 'order') + ' header; ignored');
       this.fast[kind] = { name, mtime: st.mtimeMs, size: st.size, rows: null, error: 'no header' };
       return !!(cur && cur.rows);
     }
     const full = rows.slice(hIdx);
+    this.fastTop = Object.assign(this.fastTop || {}, { [kind]: top.slice(hIdx, hIdx + 1) });
     this.fast[kind] = { name, mtime: st.mtimeMs, size: st.size, rows: full, rowCount: full.length - 1, error: '' };
     return true;
+  }
+  /* what became of the fast files, for the Admin page and the cloud copy */
+  fastDiag(){
+    const out = {};
+    for(const k of ['stage', 'orders']){
+      const f = this.fast[k], used = !!(this.files[k] && this.files[k].fast) || (k === 'orders' && this.files.orders && this.files.orders.name === (f && f.name));
+      out[k] = f ? { name: f.name, mtime: f.mtime, size: f.size, rows: f.rowCount == null ? null : f.rowCount, error: f.error || f.readError || '', live: !!this.fastLive(k), used,
+                     top: (this.fastTop || {})[k] || [] } : { error: 'no file ' + this.fastName(k) + ' in ' + this.reportDir };
+    }
+    return out;
   }
   fastLive(kind){
     const f = this.fast[kind];
@@ -303,6 +318,29 @@ class Ingest extends EventEmitter {
 /* The main HU export with the fast lane's bins swapped in. Columns are
    matched by header name, so the two files need not be laid out alike;
    null when the fast file lacks a column the lanes cannot do without. */
+/* SAP's text save heads its columns with the short field labels the grid
+   shows ("Stor. Bin", "Cons. Group"), where the Excel export spells them
+   out. Every heading in a fast file is put into the Excel spelling before
+   anything reads it, so the merge and the order parser see one language. */
+const ALIASES = {
+  'handling unit': ['hu', 'handling unit id', 'handling unit identification', 'hndlg unit', 'handling un.'],
+  'storage bin': ['stor. bin', 'stor.bin', 'stor bin', 'bin', 'storage bin id', 'strg bin'],
+  'consolidation group': ['cons. group', 'cons.group', 'cons group', 'cons. grp', 'cons.grp', 'consolidation grp', 'consol. group', 'consolid. group', 'cons. grp.'],
+  'picking status': ['pick status', 'pick. status', 'pickg status', 'picking st.', 'picking stat.', 'pick. stat.', 'picking st'],
+  'goods issue status': ['gi status', 'goods issue st.', 'goods iss. status', 'gds issue status', 'gi stat.'],
+  'erp document': ['erp doc.', 'erp doc', 'erp docum.', 'erp document no.'],
+  'actual pick date': ['act. pick date', 'actual pick dt', 'act. pick dt'],
+  'sales order': ['sls order', 'sales ord.', 'sales doc.'],
+  'changed by': ['chngd by', 'changed b.'], 'changed on': ['chngd on', 'changed o.'], 'changed at': ['chngd at', 'changed a.'],
+  'created by': ['crtd by'], 'created on': ['crtd on'], 'created at': ['crtd at'],
+  'packaging material': ['pack. material', 'packaging mat.', 'pack.mat.', 'pkg material']
+};
+const CANON = {};
+for(const k of Object.keys(ALIASES)){ CANON[k] = k; ALIASES[k].forEach(a => { CANON[a] = k; }); }
+function canonHead(h){
+  const t = String(h == null ? '' : h).trim().toLowerCase().replace(/\s+/g, ' ');
+  return CANON[t] || CANON[t.replace(/\.$/, '')] || t;
+}
 function headerRow(rows, names, within){
   for(let i = 0; i < Math.min(rows.length, within); i++){
     const H = model.norm(rows[i] || []);
@@ -320,12 +358,14 @@ function mergeStage(mainRows, fastRows, bins){
   if(!re) return null;
   const hm = model.headerIndex(mainRows, ['handling unit', 'storage bin'], 8);
   if(hm < 0) return null;
-  const HM = model.norm(mainRows[hm]), HF = model.norm(fastRows[0]);
+  const HM = model.norm(mainRows[hm]), HF = (fastRows[0] || []).map(canonHead);
   const binM = HM.indexOf('storage bin'), binF = HF.indexOf('storage bin');
   const need = ['handling unit', 'storage bin', 'consolidation group'];
   if(binM < 0 || binF < 0 || need.some(n => HF.indexOf(n) < 0 && !HF.some(h => h.indexOf(n) === 0))) return null;
   /* for every main column, where the same heading sits in the fast file */
-  const map = HM.map(h => { if(!h) return -1; let j = HF.indexOf(h); if(j < 0) j = HF.findIndex(x => x && (x.indexOf(h) === 0 || h.indexOf(x) === 0)); return j; });
+  /* exact headings only (the fast ones are in the Excel spelling already):
+     a loose match put the handling unit into "Handling Unit Type" */
+  const map = HM.map(h => h ? HF.indexOf(canonHead(h)) : -1);
   const out = [mainRows[hm]];
   for(let i = hm + 1; i < mainRows.length; i++){
     const r = mainRows[i] || [];

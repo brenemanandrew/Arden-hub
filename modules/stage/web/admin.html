@@ -475,7 +475,9 @@ function render(st){
     ['Last error', pu.lastError || '-'],
     ['Fast lane', !pu.fast ? '-' : !pu.fast.enabled ? 'off' : (pu.fast.why ? 'waiting: ' + esc(pu.fast.why) : pu.fast.running ? 'working (' + esc(pu.fast.phase || '') + ')' : 'on') +
       ' &middot; ' + pu.fast.cycles + ' passes, ' + pu.fast.failures + ' failed' + (pu.fast.lastSec != null ? ', last took ' + pu.fast.lastSec + ' s' : '') +
-      (pu.fast.hu ? ', lanes ' + ago(pu.fast.hu) : '') + (pu.fast.session ? ' &middot; window ' + esc(pu.fast.session) : '') + (pu.fast.lastError ? '<br><span class="bad-t">' + esc(pu.fast.lastError) + '</span>' : '')],
+      (pu.fast.hu ? ', lanes ' + ago(pu.fast.hu) : '') + (pu.fast.session ? ' &middot; window ' + esc(pu.fast.session) : '') + (pu.fast.lastError ? '<br><span class="bad-t">' + esc(pu.fast.lastError) + '</span>' : '') +
+      (pu.fast.enabled && pu.fast.files ? ['stage', 'orders'].map(k => { const f = pu.fast.files[k] || {}; return '<br>' + (k === 'stage' ? 'Lanes' : 'Orders') + ' file: ' +
+        (f.used ? '<span class="ok-t">on the board</span>, ' + f.rows + ' rows, ' + ago(f.mtime) : '<span class="bad-t">not used</span>' + (f.error ? ' (' + esc(f.error) + ')' : f.live === false && f.mtime ? ' (older than ' + 3 + ' min)' : '')); }).join('') : '')],
     ['SAP session', (pu.recycles || 0) + ' fresh session' + (pu.recycles === 1 ? '' : 's') + ' opened' + (pu.memoryPopups ? ', ' + pu.memoryPopups + ' out-of-memory popup' + (pu.memoryPopups === 1 ? '' : 's') + ' (last ' + ago(pu.lastMemoryAt) + ')' : '')], ['Exports', Object.keys(pu.exports || {}).map(f => f + ' ' + ago(pu.exports[f].at) + ' (' + kb(pu.exports[f].bytes) + ')').join('<br>') || '-']]);
   drawBackfill(st.backfill);
   drawBackup(st.backup);
