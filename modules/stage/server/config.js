@@ -123,7 +123,7 @@ const DEFAULTS = {
     binPatterns: ['e*', 'I*', 'D8*', 'F*', 'TOTE*'],
     /* the fast lane (server/fastlane.js): a second SAP window that takes only
        the staging lanes and the orders, every intervalSec, for Next Up */
-    fast: { enabled: false, intervalSec: 10, bins: ['E*'], orders: true, maxAgeMin: 3, recycleEvery: 240 }
+    fast: { enabled: false, intervalSec: 10, bins: ['E*'], orders: true, maxAgeMin: 3, recycleEvery: 0 }   // 0: the swap counts windows, which this SAP GUI does not answer
   },
   dwell: { capHours: 50, windowDays: 30, gapHours: 2 },
   compat: { writeLegacyFiles: true },  // hu_heartbeat.txt / sap_status.txt for the old board

@@ -23,7 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 
-const DEFAULTS = { enabled: false, intervalSec: 10, bins: ['E*'], orders: true, maxAgeMin: 3, recycleEvery: 240, timeoutSec: 150 };
+const DEFAULTS = { enabled: false, intervalSec: 10, bins: ['E*'], orders: true, maxAgeMin: 3, recycleEvery: 0, timeoutSec: 150 };
 const FILES = { stage: 'HU STAGING fast.txt', orders: 'Orders fast.txt' };
 
 class FastLane {

@@ -323,29 +323,41 @@ Function UseFastSession()
     End If
     Info "fast: window " & FastSession & " is gone; opening another"
   End If
-  ' the connection the main cycle works on: the first with a window open
-  Set conn = Nothing
-  cCount = 0 : cCount = application.Children.Count : Err.Clear
-  For ci = 0 To cCount - 1
-    Set conn = application.Children(ci) : Err.Clear
-    before = 0 : before = conn.Children.Count : Err.Clear
-    If before > 0 Then Exit For
-    Set conn = Nothing
+  ' The login's windows, found by their address (/app/con[i]/ses[j]).
+  ' On this SAP GUI neither .Count nor Children(i) answers for a variable
+  ' i - the main cycle only ever gets in through its first-window
+  ' fallback - but findById does.
+  Dim cid, sid, have, top, k, ids
+  Set conn = Nothing : cid = -1
+  For ci = 0 To 7
+    Set probe = Nothing : Set probe = application.findById("/app/con[" & ci & "]") : Err.Clear
+    If Not probe Is Nothing Then
+      have = 0 : top = -1 : ids = "|"
+      For k = 0 To 11
+        Set s = Nothing : Set s = application.findById("/app/con[" & ci & "]/ses[" & k & "]") : Err.Clear
+        If Not s Is Nothing Then have = have + 1 : top = k : ids = ids & k & "|"
+      Next
+      If have > 0 Then Set conn = probe : cid = ci : Exit For
+    End If
   Next
   If conn Is Nothing Then ErrLog "fast: no SAP login to open a window on" : Exit Function
-  If before >= 6 Then ErrLog "fast: SAP already has 6 windows open on this login, the most it allows; close one" : Exit Function
-  Set src = conn.Children(before - 1) : Err.Clear
+  If have >= 6 Then ErrLog "fast: SAP already has 6 windows open on this login, the most it allows; close one" : Exit Function
+  Info "fast: login con[" & cid & "] has " & have & " SAP window(s); opening one more"
+  Set src = application.findById("/app/con[" & cid & "]/ses[" & top & "]") : Err.Clear
   src.createSession
   If Err.Number <> 0 Then ErrLog "fast: could not open a window: " & Err.Description : Err.Clear : Exit Function
-  after = before
+  Set s = Nothing
   For tries = 1 To 30
     SleepMs 500
-    after = conn.Children.Count : Err.Clear
-    If after > before Then Exit For
+    For k = 0 To 11
+      If InStr(ids, "|" & k & "|") = 0 Then
+        Set probe = Nothing : Set probe = application.findById("/app/con[" & cid & "]/ses[" & k & "]") : Err.Clear
+        If Not probe Is Nothing Then Set s = probe : Exit For
+      End If
+    Next
+    If Not s Is Nothing Then Exit For
   Next
-  If after <= before Then ErrLog "fast: no new SAP window appeared after 15 s" : Exit Function
-  Set s = Nothing : Set s = conn.Children(after - 1) : Err.Clear
-  If s Is Nothing Then ErrLog "fast: could not take hold of the new window" : Exit Function
+  If s Is Nothing Then ErrLog "fast: no new SAP window appeared after 15 s" : Exit Function
   Set session = s : Set connection = conn
   SleepMs 1500
   Emit "{""t"":""fastsession"",""id"":""" & J(SessId(s)) & """}"
